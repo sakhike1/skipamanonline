@@ -11,6 +11,8 @@ interface SearchBarProps {
   onSearch?: (query: string) => void;
   placeholder?: string;
   className?: string;
+  /** Icon-only trigger below 2xl, for tight spaces such as the site header */
+  compact?: boolean;
 }
 
 // Highlight matching text in search results
@@ -33,7 +35,8 @@ const SearchBar: React.FC<SearchBarProps> = ({
   onProductClick, 
   onSearch, 
   placeholder = 'Search products...',
-  className = '' 
+  className = '',
+  compact = false
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   
@@ -375,12 +378,14 @@ const SearchBar: React.FC<SearchBarProps> = ({
           e.stopPropagation();
           setIsOpen(!isOpen);
         }}
-        className="group flex w-full min-w-[12rem] items-center justify-center gap-3 rounded-full bg-[#0b0b0f] px-8 py-3 text-white ring-1 ring-white/15 transition hover:ring-white/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+        className={`group flex items-center justify-center gap-3 rounded-full bg-[#0b0b0f] text-white ring-1 ring-white/15 transition hover:ring-white/35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
+          compact ? 'h-11 w-11 2xl:w-48' : 'w-full min-w-[12rem] px-8 py-3'
+        }`}
         aria-label="Search products"
         whileTap={{ scale: 0.97 }}
       >
         <Search size={18} className="shrink-0" aria-hidden />
-        {!isOpen && <span className="hidden text-sm font-semibold md:inline">Search</span>}
+        {!isOpen && <span className={`hidden text-sm font-semibold ${compact ? '2xl:inline' : 'md:inline'}`}>Search</span>}
       </motion.button>
 
       {/* Modern Search Modal */}

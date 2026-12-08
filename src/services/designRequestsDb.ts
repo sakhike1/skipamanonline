@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { skip } from '../lib/skipApi';
 
 export type DesignRequestRow = {
   id: string;
@@ -41,32 +42,25 @@ export async function updateDesignRequestAdmin(
   if (error) throw error;
 }
 
-export async function insertDesignRequest(
-  supabase: SupabaseClient,
-  userId: string,
-  payload: {
-    request_number: string;
-    title: string;
-    description: string;
-    category: string;
-    budget?: string;
-    timeline?: string;
-  },
-): Promise<{ id: string }> {
-  const { data, error } = await supabase
-    .from('design_requests')
-    .insert({
-      user_id: userId,
-      request_number: payload.request_number,
-      title: payload.title,
-      description: payload.description,
-      category: payload.category,
-      budget: payload.budget ?? null,
-      timeline: payload.timeline ?? null,
-    })
-    .select('id')
-    .single();
-
-  if (error) throw error;
-  return { id: String(data?.id ?? '') };
+/** Sends a design brief to the Skipaman API. The brief fields are folded into the summary the team reads. */
+export async function insertDesignRequest(payload: {
+  name: string;
+  email: string;
+  title: string;
+  description: string;
+  category: string;
+  budget?: string;
+  timeline?: string;
+}): Promise<{ id: string; request_number: string }> {
+  const summary = [
+    payload.title,
+    payload.description,
+    `Category: ${payload.category}`,
+    payload.budget ? `Budget: ${payload.budget}` : null,
+    payload.timeline ? `Timeline: ${payload.timeline}` : null,
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+  const r = await skip.post<{ id: string; reference?: string }>('/design-requests', { name: payload.name, email: payload.email, summary });
+  return { id: r.id, request_number: r.reference ?? `DRQ-${r.id.slice(-6).toUpperCase()}` };
 }

@@ -17,11 +17,13 @@ type AuthContextValue = {
   register: (credentials: RegisterCredentials) => Promise<void>;
   logout: () => Promise<void>;
   clearError: () => void;
+  /** Re-reads the signed-in user from the backend (after a profile edit). */
+  refreshUser: () => Promise<void>;
 };
 
 export const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
-type BackendUser = { id: string; email: string; name: string; phone?: string | null; role: 'CUSTOMER' | 'ADMIN' };
+type BackendUser = { id: string; email: string; name: string; phone?: string | null; role: 'CUSTOMER' | 'ADMIN'; createdAt?: string };
 
 function toAppUser(u: BackendUser): AppUser {
   const parts = (u.name || '').trim().split(/\s+/).filter(Boolean);
@@ -33,7 +35,7 @@ function toAppUser(u: BackendUser): AppUser {
     lastName: parts.slice(1).join(' '),
     role: u.role === 'ADMIN' ? 'admin' : 'buyer',
     phone: u.phone ?? undefined,
-    createdAt: now,
+    createdAt: u.createdAt ?? now,
     updatedAt: now,
   };
 }
@@ -133,6 +135,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, []);
 
+  const refreshUser = useCallback(async () => {
+    setUser(toAppUser(await skip.get<BackendUser>('/auth/me')));
+  }, []);
+
   const logout = useCallback(async () => {
     setError(null);
     setIsSubmitting(true);
@@ -146,8 +152,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const value = useMemo<AuthContextValue>(
-    () => ({ user, isAuthenticated: !!user, isLoading, isSubmitting, error, login, register, logout, clearError }),
-    [user, isLoading, isSubmitting, error, login, register, logout, clearError],
+    () => ({ user, isAuthenticated: !!user, isLoading, isSubmitting, error, login, register, logout, clearError, refreshUser }),
+    [user, isLoading, isSubmitting, error, login, register, logout, clearError, refreshUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

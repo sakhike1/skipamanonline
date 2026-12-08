@@ -3,7 +3,7 @@ import { useParams, useNavigate, useSearchParams, Link } from 'react-router-dom'
 import { useAuth } from '../context/useAuth';
 import { useCart } from '../context/CartContext';
 import { ApiError } from '../lib/skipApi';
-import { displayStatus, getOrder, mapItem, orderRef } from '../services/shopApi';
+import { displayStatus, getOrder, mapItem, orderRef, payAgain, submitToPayFast } from '../services/shopApi';
 import { motion } from 'framer-motion';
 import {
   Package,
@@ -34,6 +34,7 @@ type TrackingOrder = {
   }[];
   shipment: {
     tracking_number: string | null;
+    tracking_url?: string | null;
     carrier: string | null;
     status: string | null;
     estimated_delivery: string | null;
@@ -67,6 +68,20 @@ const OrderTrackingPage: React.FC = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+  const handlePay = async () => {
+    if (!orderId) return;
+    setPaying(true);
+    setPayError(null);
+    try {
+      submitToPayFast((await payAgain(orderId)).payfast);
+    } catch (e) {
+      setPaying(false);
+      setPayError(e instanceof Error ? e.message : 'Could not start payment. Please try again.');
+    }
+  };
+
   const loadOrderDetails = useCallback(async (silent = false) => {
     if (!orderId || !user?.id) return;
     try {
@@ -85,6 +100,7 @@ const OrderTrackingPage: React.FC = () => {
         shipment: hasShipment
           ? {
               tracking_number: o.trackingNumber ?? null,
+              tracking_url: o.trackingUrl ?? null,
               carrier: o.courier ?? null,
               status: status === 'delivered' ? 'delivered' : status === 'shipped' || status === 'out_for_delivery' ? 'in_transit' : null,
               estimated_delivery: o.estimatedDeliveryTo ?? null,
@@ -122,7 +138,9 @@ const OrderTrackingPage: React.FC = () => {
       pending: Clock,
       confirmed: CheckCircle,
       processing: Package,
+      packed: Package,
       shipped: Truck,
+      out_for_delivery: Truck,
       delivered: CheckCircle,
       cancelled: AlertCircle,
       returned: AlertCircle,
@@ -135,6 +153,8 @@ const OrderTrackingPage: React.FC = () => {
       pending: 'text-yellow-600 bg-yellow-100',
       confirmed: 'text-blue-600 bg-blue-100',
       processing: 'text-purple-600 bg-purple-100',
+      packed: 'text-purple-600 bg-purple-100',
+      out_for_delivery: 'text-cyan-600 bg-cyan-100',
       shipped: 'text-cyan-600 bg-cyan-100',
       delivered: 'text-green-600 bg-green-100',
       cancelled: 'text-red-600 bg-red-100',
@@ -145,7 +165,9 @@ const OrderTrackingPage: React.FC = () => {
 
   const getStatusMessage = (status: string) => {
     const messages: Record<string, string> = {
-      pending: 'Your order is being reviewed and will be confirmed shortly.',
+      pending: 'We have your order and are waiting for payment.',
+      packed: 'Your order is packed and ready to ship.',
+      out_for_delivery: 'Your order is out for delivery.',
       confirmed: 'Your order has been confirmed and is being prepared.',
       processing: 'Your order is being processed and will be shipped soon.',
       shipped: 'Your order has been shipped and is on its way to you.',
@@ -161,6 +183,8 @@ const OrderTrackingPage: React.FC = () => {
       pending: 15,
       confirmed: 30,
       processing: 50,
+      packed: 65,
+      out_for_delivery: 90,
       shipped: 80,
       delivered: 100,
       cancelled: 0,
@@ -226,7 +250,7 @@ const OrderTrackingPage: React.FC = () => {
                 className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${getStatusColor(order.status)}`}
               >
                 <StatusIcon className="h-4 w-4 mr-2" />
-                {order.status.replace('_', ' ').toUpperCase()}
+                {order.status.replace(/_/g, ' ').toUpperCase()}
               </span>
 
               {showNotifications && (
@@ -260,6 +284,27 @@ const OrderTrackingPage: React.FC = () => {
               ))}
             </div>
           </motion.div>
+        )}
+
+        {order.status === 'pending' && (
+          <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-5 text-amber-900">
+            <p className="font-semibold">
+              {searchParams.get('paid') === '1'
+                ? 'Thank you. We are waiting for PayFast to confirm your payment; this page updates by itself.'
+                : 'This order has not been paid yet.'}
+            </p>
+            {searchParams.get('paid') !== '1' && (
+              <button
+                type="button"
+                onClick={() => void handlePay()}
+                disabled={paying}
+                className="mt-3 rounded-full bg-black px-6 py-3 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {paying ? 'Redirecting to PayFast…' : `Pay R${order.total.toFixed(2)} with PayFast`}
+              </button>
+            )}
+            {payError && <p className="mt-2 text-sm text-red-700" role="alert">{payError}</p>}
+          </div>
         )}
 
         <div className="bg-white rounded-xl shadow-sm border border-gray-100 p-6 mb-8">
@@ -305,6 +350,13 @@ const OrderTrackingPage: React.FC = () => {
                   <span className="font-medium">Tracking:</span>{' '}
                   {order.shipment.tracking_number ?? 'Not assigned yet'}
                 </p>
+                {order.shipment.tracking_url && /^https?:\/\//.test(order.shipment.tracking_url) && (
+                  <p>
+                    <a href={order.shipment.tracking_url} target="_blank" rel="noopener noreferrer" className="font-semibold text-[#211527] underline underline-offset-2">
+                      Track on the courier's site
+                    </a>
+                  </p>
+                )}
                 {order.shipment.estimated_delivery && (
                   <p>
                     <span className="font-medium">Est. delivery:</span>{' '}

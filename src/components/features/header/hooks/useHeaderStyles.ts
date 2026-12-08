@@ -18,7 +18,8 @@ export const useHeaderStyles = (isScrolled: boolean) => {
   const isRegisterPage = location.pathname === '/register';
   const isLookbookPage = location.pathname === '/lookbook';
   const isReviewsPage = location.pathname === '/reviews';
-  const isBrandingPage = location.pathname === '/virtual-stylist';
+  // Branding and the Design Studio have light tops, so both need the solid header
+  const isBrandingPage = location.pathname === '/virtual-stylist' || location.pathname === '/design-studio';
   /** Printing hub + location/service landings use light heroes — header must stay solid for contrast */
   const isPrintingSurface =
     location.pathname === '/printing' ||

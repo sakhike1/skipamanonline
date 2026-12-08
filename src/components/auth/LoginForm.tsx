@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/useAuth';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, useLocation, Link } from 'react-router-dom';
 import { Eye, EyeOff, Mail } from 'lucide-react';
 import AuthShell, { authInputClass, authButtonClass } from './AuthShell';
-import { resolvePostLoginPath } from '../../utils/loginRedirect';
+import { nextPath, resolvePostLoginPath } from '../../utils/loginRedirect';
 
 type LoginFormProps = {
   redirectTo?: string;
@@ -13,8 +13,8 @@ type LoginFormProps = {
 };
 
 const LoginForm: React.FC<LoginFormProps> = ({
-  redirectTo = '/',
-  showAdminButton = true,
+  redirectTo: defaultRedirect = '/',
+  showAdminButton = false,
   adminPortal = false,
 }) => {
   const [formData, setFormData] = useState({
@@ -25,6 +25,7 @@ const LoginForm: React.FC<LoginFormProps> = ({
 
   const { login, error, clearError, isAuthenticated, isSubmitting, user } = useAuth();
   const navigate = useNavigate();
+  const redirectTo = nextPath(useLocation().search) ?? defaultRedirect;
 
   // Redirect if already authenticated (send admins to admin portal unless URL targets /admin)
   useEffect(() => {
@@ -110,6 +111,11 @@ const LoginForm: React.FC<LoginFormProps> = ({
                   </button>
                 </div>
               </div>
+              <div className="-mt-1 text-right">
+                <Link to="/forgot-password" className="text-xs font-medium text-[#513a5c] underline-offset-2 hover:text-[#211527] hover:underline">
+                  Forgot password?
+                </Link>
+              </div>
               {error && (
                 <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
                   {error}
@@ -135,14 +141,14 @@ const LoginForm: React.FC<LoginFormProps> = ({
           >
             Staff admin sign-in
           </button>
-        ) : (
+        ) : adminPortal ? (
           <p className="pt-1 text-center text-sm text-[#6b5a73]">
             Shopping account?{' '}
             <Link to="/login" className="font-semibold text-[#211527] underline underline-offset-4">
               Customer sign in
             </Link>
           </p>
-        )}
+        ) : null}
       </form>
     </AuthShell>
   );

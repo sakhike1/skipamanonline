@@ -11,3 +11,9 @@ export function resolvePostLoginPath(redirectTo: string, loggedInUser: AppUser |
   }
   return redirectTo;
 }
+
+/** The `?next=` page to return to after signing in or up. Only paths on this site are accepted. */
+export function nextPath(search: string): string | null {
+  const next = new URLSearchParams(search).get('next');
+  return next && next.startsWith('/') && !next.startsWith('//') && !next.includes('\\') ? next : null;
+}

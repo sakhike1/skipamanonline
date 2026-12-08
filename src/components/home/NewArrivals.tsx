@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ShoppingBag, Heart, Eye, Flame, ArrowUpRight } from 'lucide-react';
-import { products } from '../../data/products';
+import { useProductData } from '../../context/ProductDataContext';
 import QuickViewModal from '../product/QuickViewModal';
 import { useWishlist } from '../../context/WishlistContext';
 import { useCart } from '../../context/CartContext';
@@ -53,8 +53,15 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, theme, onQuickView, 
     e.stopPropagation();
     setIsAddingToCart(true);
     try {
-      const defaultSize = product.sizes[0];
-      const defaultColor = product.colors[0] || { name: 'Default', value: '#000000' };
+      // Quick add picks a size and colour that are actually in stock
+      const inStock = product.variants?.find((v) => v.stock > 0);
+      if (product.variants && !inStock) {
+        showToast(`${product.name} is out of stock.`, 'error');
+        return;
+      }
+      const defaultSize = (inStock?.size as Product['sizes'][number]) ?? product.sizes[0];
+      const defaultColor =
+        product.colors.find((c) => c.name === inStock?.color) ?? product.colors[0] ?? { name: 'Default', value: '#000000' };
       addToCart(product.id, defaultSize, defaultColor, 1);
       showToast(`${product.name} added to cart!`, 'success');
     } catch {
@@ -175,7 +182,7 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, theme, onQuickView, 
               e.stopPropagation();
               navigate(`/product/${product.id}`);
             }}
-            className="group/btn inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-2 rounded-full bg-[#211527] px-4 py-2 text-center text-sm font-semibold text-white transition-colors hover:bg-[#33203f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#211527]"
+            className="group/btn inline-flex min-h-11 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#211527] px-3 py-2 text-center text-[13px] font-semibold text-white sm:gap-2 sm:px-4 sm:text-sm transition-colors hover:bg-[#33203f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#211527]"
           >
             View Details
             <ArrowUpRight size={16} className="transition-transform duration-200 group-hover/btn:-translate-y-0.5 group-hover/btn:translate-x-0.5" aria-hidden />
@@ -186,12 +193,16 @@ const ProductCard: React.FC<ProductCardProps> = ({ product, theme, onQuickView, 
   );
 };
 
-const newArrivals = products.slice(0, 4);
-const trendingProducts = [products[4], products[30], products[31], products[32]];
-
 const NewArrivals: React.FC = () => {
   const navigate = useNavigate();
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
+  // Real catalogue only (newest first), so everything shown here can actually be ordered
+  const { products } = useProductData();
+  const newArrivals = products.slice(0, 4);
+  // Products after the first four lead; while the catalogue is small, the row is topped up with the others
+  const trendingProducts = [...products.slice(4), ...newArrivals].slice(0, 4);
+
+  if (products.length === 0) return null;
 
 
   return (
@@ -209,6 +220,7 @@ const NewArrivals: React.FC = () => {
           </div>
         </section>
 
+        {trendingProducts.length > 0 && (
         <section aria-labelledby="trending-heading" className="skipaman-trending skipaman-product-shell">
           <header className="skipaman-product-header">
             <div>
@@ -229,6 +241,7 @@ const NewArrivals: React.FC = () => {
             ))}
           </div>
         </section>
+        )}
       </div>
 
       {/* Quick View Modal */}

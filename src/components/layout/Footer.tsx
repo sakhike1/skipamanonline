@@ -157,6 +157,8 @@ const Footer: React.FC = () => {
             <div className="mt-5 flex flex-col items-start gap-2.5">
               <FooterLink to="/support">Support / tickets</FooterLink>
               <FooterLink to="/design-brief">Design brief</FooterLink>
+              <FooterLink to="/bulk">Bulk and team orders</FooterLink>
+              <FooterLink to="/admin/login">Staff sign-in</FooterLink>
             </div>
           </nav>
 

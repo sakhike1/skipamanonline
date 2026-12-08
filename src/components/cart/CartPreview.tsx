@@ -1,9 +1,10 @@
 import React, { useRef, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { X, ShoppingBag, ArrowRight } from 'lucide-react';
 import { useCart } from '../../context/CartContext';
 import { useProductData } from '../../context/ProductDataContext';
 import { motion, AnimatePresence } from 'framer-motion';
+import { priceCart } from '../../services/shopApi';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
 interface CartPreviewProps {
@@ -11,9 +12,12 @@ interface CartPreviewProps {
 }
 
 const CartPreview: React.FC<CartPreviewProps> = ({ onClose }) => {
+  const navigate = useNavigate();
   const { getProductById } = useProductData();
   const { cart, removeFromCart, updateQuantity } = useCart();
   const cartPanelRef = useRef<HTMLDivElement>(null);
+  // Same sums as checkout, worked out from the live catalogue (includes bulk discounts, no delivery)
+  const priced = priceCart(cart.items, getProductById);
 
   useFocusTrap(true, cartPanelRef, onClose);
 
@@ -168,7 +172,7 @@ const CartPreview: React.FC<CartPreviewProps> = ({ onClose }) => {
                   </div>
                   <p className="mt-6 text-3xl font-black leading-[1] tracking-[-0.04em]">Your cart is empty</p>
                   <p className="mx-auto mt-3 max-w-[16rem] text-sm leading-relaxed text-[#10282c]/70">
-                    Shipping and taxes are calculated at checkout.
+                    Delivery is calculated at checkout.
                   </p>
                 </div>
                 <div className="mt-5 space-y-3">
@@ -204,7 +208,7 @@ const CartPreview: React.FC<CartPreviewProps> = ({ onClose }) => {
                         <div className="flex items-start justify-between gap-3">
                           <h3 className="truncate text-sm font-semibold">{product.name}</h3>
                           <p className="shrink-0 text-sm font-semibold">
-                            {formatPrice((product.price / 100) * item.quantity)}
+                            {formatPrice(priced.lines[index].cents / 100)}
                           </p>
                         </div>
                         <p className="mt-0.5 text-xs text-[#4b6468]">
@@ -257,15 +261,16 @@ const CartPreview: React.FC<CartPreviewProps> = ({ onClose }) => {
             <div className="space-y-3 border-t border-[#10282c]/10 bg-white px-6 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-5">
               <div className="flex items-baseline justify-between">
                 <p className="text-sm font-medium text-[#4b6468]">Subtotal</p>
-                <p className="text-2xl font-black tracking-tight">{formatPrice(cart.total)}</p>
+                <p className="text-2xl font-black tracking-tight">{formatPrice(priced.subtotalCents / 100)}</p>
               </div>
-              <p className="text-xs text-[#4b6468]">Shipping and taxes calculated at checkout.</p>
+              <p className="text-xs text-[#4b6468]">Delivery is calculated at checkout.</p>
               <button
                 type="button"
                 className={primaryBtn}
                 onClick={(e) => {
                   e.stopPropagation();
-                  window.location.href = '/checkout';
+                  onClose();
+                  navigate('/checkout');
                 }}
               >
                 Checkout

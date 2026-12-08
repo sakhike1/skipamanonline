@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { LifeBuoy, Send, CheckCircle } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
-import { supabase } from '../lib/supabase';
 import { createSupportTicket } from '../services/supportTickets';
 import { useToast } from '../components/ui/ToastProvider';
 
@@ -27,10 +26,6 @@ const SupportPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!supabase) {
-      showToast('Support is unavailable (database not configured).', 'error');
-      return;
-    }
     if (!subject.trim() || body.trim().length < 10) {
       showToast('Please enter a subject and at least 10 characters in the message.', 'warning');
       return;
@@ -42,8 +37,7 @@ const SupportPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const { ticket_number } = await createSupportTicket(supabase, {
-        userId: user?.id ?? null,
+      const { ticket_number } = await createSupportTicket({
         guestName: !isAuthenticated ? guestName.trim() : undefined,
         guestEmail: !isAuthenticated ? guestEmail.trim() : undefined,
         subject: subject.trim(),

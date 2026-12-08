@@ -32,7 +32,7 @@ const TrustBadges: React.FC<TrustBadgesProps> = ({
     {
       icon: Truck,
       title: "Free Shipping",
-      description: "On orders over R500",
+      description: "On orders of R500 or more",
       color: "text-pink-600",
       bgColor: "bg-pink-50 border-pink-200"
     },

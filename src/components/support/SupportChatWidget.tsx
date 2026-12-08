@@ -11,7 +11,6 @@ import {
   ExternalLink,
 } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
-import { supabase } from '../../lib/supabase';
 import {
   buildSupportWhatsAppMessage,
   formatWhatsAppDisplay,
@@ -35,6 +34,12 @@ type ChatMessage = {
 };
 
 type PanelView = 'chat' | 'track' | 'whatsapp';
+
+const CHAT_LINES = [
+  { text: 'Chat to us', wave: true },
+  { text: 'Questions? Ask away', wave: false },
+  { text: 'Say hi', wave: true },
+];
 
 const WELCOME: ChatMessage = {
   id: 'welcome',
@@ -87,6 +92,24 @@ const SupportChatWidget: React.FC = () => {
   const [busy, setBusy] = useState(false);
   const [lastTicket, setLastTicket] = useState<string | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fabRef = useRef<HTMLButtonElement>(null);
+  const [labelRound, setLabelRound] = useState(0);
+  // The hint (bubbles, sparkles, label, card shake) plays three times in total, then never again on this browser
+  const [hintDone, setHintDone] = useState(() => {
+    try {
+      return localStorage.getItem('skipaman_chat_hint') === 'done';
+    } catch {
+      return false;
+    }
+  });
+  const markHintDone = useCallback(() => {
+    setHintDone(true);
+    try {
+      localStorage.setItem('skipaman_chat_hint', 'done');
+    } catch {
+      /* private mode: it may play again next visit, which is fine */
+    }
+  }, []);
 
   const isHomePage = location.pathname === '/';
   const isAdminRoute = location.pathname.startsWith('/admin');
@@ -105,11 +128,11 @@ const SupportChatWidget: React.FC = () => {
   }, [messages, open, view, busy]);
 
   useEffect(() => {
-    if (!open || !isAuthenticated || !supabase || !user?.id) {
+    if (!open || !isAuthenticated || !user?.id) {
       setUserOrders([]);
       return;
     }
-    void fetchUserOrdersForChat(supabase, user.id)
+    void fetchUserOrdersForChat()
       .then(setUserOrders)
       .catch(() => setUserOrders([]));
   }, [open, isAuthenticated, user?.id]);
@@ -117,6 +140,74 @@ const SupportChatWidget: React.FC = () => {
   useEffect(() => {
     if (isAuthenticated && user?.email) setTrackEmail(user.email);
   }, [isAuthenticated, user?.email]);
+
+  useEffect(() => {
+    if (open) markHintDone();
+  }, [open, markHintDone]);
+
+  // When the last bubble bursts, the card nearest the button gives a quick shake (same 9s rhythm as the bubbles)
+  useEffect(() => {
+    if (open || hintDone || isAdminRoute || !isHomePage) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+
+    const shakeNearestCard = () => {
+      const fab = fabRef.current;
+      if (!fab) return;
+      const f = fab.getBoundingClientRect();
+      const cx = f.left + f.width / 2;
+      const cy = f.top + f.height / 2;
+      let best: HTMLElement | null = null;
+      let bestDist = Infinity;
+      for (const el of Array.from(document.querySelectorAll<HTMLElement>('[class*="rounded-[1.75rem]"], [class*="rounded-[2rem]"]'))) {
+        if (fab.contains(el) || el.closest('[role="dialog"], aside, header, nav')) continue;
+        const r = el.getBoundingClientRect();
+        if (r.height < 120 || r.height > 720 || r.width < 160) continue;
+        const mx = r.left + r.width / 2;
+        const my = r.top + r.height / 2;
+        if (mx < 0 || mx > window.innerWidth || my < 0 || my > window.innerHeight) continue;
+        const d = Math.hypot(mx - cx, my - cy);
+        if (d < bestDist) {
+          bestDist = d;
+          best = el;
+        }
+      }
+      // translate / rotate are separate from transform, so hover and entrance animations on the card are untouched
+      if (best && bestDist < 700) {
+        best.animate(
+          [
+            { translate: '0 0', rotate: '0deg' },
+            { translate: '-4px 0', rotate: '-0.6deg', offset: 0.15 },
+            { translate: '4px 0', rotate: '0.6deg', offset: 0.3 },
+            { translate: '-3px 0', rotate: '-0.4deg', offset: 0.45 },
+            { translate: '3px 0', rotate: '0.4deg', offset: 0.6 },
+            { translate: '-1px 0', rotate: '0deg', offset: 0.8 },
+            { translate: '0 0', rotate: '0deg' },
+          ],
+          { duration: 600, easing: 'ease-in-out' },
+        );
+      }
+    };
+
+    // Last bubble starts at 2s and bursts at about 36% of its 9s cycle
+    let interval: number | undefined;
+    let shakes = 0;
+    const first = window.setTimeout(() => {
+      shakeNearestCard();
+      shakes = 1;
+      interval = window.setInterval(() => {
+        if (shakes >= 3) {
+          window.clearInterval(interval);
+          return;
+        }
+        shakes += 1;
+        shakeNearestCard();
+      }, 9000);
+    }, 5300);
+    return () => {
+      window.clearTimeout(first);
+      if (interval) window.clearInterval(interval);
+    };
+  }, [open, hintDone, isAdminRoute, isHomePage]);
 
   if (isAdminRoute || !isHomePage) return null;
 
@@ -165,7 +256,7 @@ const SupportChatWidget: React.FC = () => {
 
     appendAssistant(intentReply(intent));
 
-    if (supabase) {
+    {
       try {
         const subject =
           intent === 'general' ? text.slice(0, 80) : `[Chat] ${intent.replace(/_/g, ' ')}`;
@@ -178,13 +269,13 @@ const SupportChatWidget: React.FC = () => {
           .filter(Boolean)
           .join('\n\n');
 
-        const { ticket_number } = await createSupportTicket(supabase, {
-          userId: user?.id ?? null,
+        const { ticket_number } = await createSupportTicket({
           guestName: !isAuthenticated ? guestName.trim() || undefined : undefined,
           guestEmail: !isAuthenticated ? guestEmail.trim() || undefined : user?.email,
           subject,
           body,
           category: intentCategory(intent),
+          orderRef: isAuthenticated ? orderRef.trim() || undefined : undefined,
         });
 
         setLastTicket(ticket_number);
@@ -194,28 +285,20 @@ const SupportChatWidget: React.FC = () => {
       } catch {
         appendAssistant('Couldn’t save your message right now. Use WhatsApp support below and we’ll help you directly.');
       }
-    } else {
-      appendAssistant('Chat tickets are offline. Use WhatsApp support below.');
     }
 
     setBusy(false);
   };
 
   const runTrackLookup = async (ref: string, email: string) => {
-    if (!supabase) {
-      appendAssistant('Order lookup is unavailable. Use WhatsApp support with your order reference.');
-      return;
-    }
     setBusy(true);
     appendUser(`Track order ${ref}`);
     await new Promise((r) => setTimeout(r, 400));
     try {
       const result =
         isAuthenticated && user?.id
-          ? await lookupOrderForSignedInUser(supabase, user.id, ref).then(async (r) =>
-              r.found ? r : lookupOrderByReference(supabase, ref, email),
-            )
-          : await lookupOrderByReference(supabase, ref, email);
+          ? await lookupOrderForSignedInUser(ref).then(async (r) => (r.found ? r : lookupOrderByReference(ref, email)))
+          : await lookupOrderByReference(ref, email);
       appendAssistant(formatOrderStatusMessage(result));
       if (result.found && result.orderNumber) setOrderRef(result.orderNumber);
     } catch {
@@ -494,6 +577,7 @@ const SupportChatWidget: React.FC = () => {
       </AnimatePresence>
 
       <motion.button
+        ref={fabRef}
         type="button"
         layout
         onClick={() => setOpen((v) => !v)}
@@ -505,6 +589,141 @@ const SupportChatWidget: React.FC = () => {
         whileHover={{ scale: 1.03 }}
         whileTap={{ scale: 0.97 }}
       >
+        {/* A few soft bubbles drift up now and then to hint that chat is here. Off while the chat is open. */}
+        {!open && !hintDone && (
+          <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-full h-24">
+            <style>{`
+              @keyframes chat-bubble-rise {
+                0%   { transform: translateY(0) scale(0.4); opacity: 0; box-shadow: 0 0 0 1px rgba(33,21,39,0.3); }
+                8%   { opacity: 0.95; }
+                30%  { transform: translateY(-56px) scale(2.3); opacity: 0.9; box-shadow: 0 0 0 1px rgba(33,21,39,0.25); }
+                36%  { transform: translateY(-66px) scale(2.9); opacity: 0; box-shadow: 0 0 0 9px rgba(242,206,255,0); }
+                100% { transform: translateY(-66px) scale(2.9); opacity: 0; box-shadow: 0 0 0 9px rgba(242,206,255,0); }
+              }
+              @keyframes chat-bubble-spin { to { transform: rotate(360deg); } }
+              @keyframes chat-bubble-dot { 0%, 60%, 100% { transform: translateY(0); opacity: 0.45; } 30% { transform: translateY(-2px); opacity: 1; } }
+              @keyframes chat-spark {
+                0%, 35% { transform: translate(0, 0) scale(0); opacity: 0; }
+                37%     { transform: translate(0, 0) scale(1); opacity: 1; }
+                48%     { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
+                100%    { transform: translate(var(--dx), var(--dy)) scale(0.3); opacity: 0; }
+              }
+              .chat-spark { animation: chat-spark 9s ease-out 3; opacity: 0; }
+              @keyframes chat-label {
+                0%, 70% { opacity: 0; transform: translateY(8px) scale(0.7); }
+                76%     { opacity: 1; transform: translateY(-3px) scale(1.06); }
+                80%     { opacity: 1; transform: translateY(0) scale(1); }
+                92%     { opacity: 1; transform: translateY(0) scale(1); }
+                98%, 100% { opacity: 0; transform: translateY(-4px) scale(0.96); }
+              }
+              @keyframes chat-wave {
+                0%, 77% { transform: rotate(0deg); }
+                80% { transform: rotate(18deg); }
+                83% { transform: rotate(-8deg); }
+                86% { transform: rotate(16deg); }
+                89% { transform: rotate(-4deg); }
+                92%, 100% { transform: rotate(0deg); }
+              }
+              .chat-label { animation: chat-label 9s ease-out 3; opacity: 0; transform-origin: 24px 100%; }
+              .chat-wave { display: inline-block; transform-origin: 70% 75%; animation: chat-wave 9s ease-in-out infinite; }
+              .chat-bubble { animation: chat-bubble-rise 9s ease-out 3; opacity: 0; }
+              .chat-bubble-sheen { animation: chat-bubble-spin 4s linear infinite; }
+              .chat-bubble-dot { animation: chat-bubble-dot 1.2s ease-in-out infinite; }
+              @media (prefers-reduced-motion: reduce) {
+                .chat-bubble, .chat-bubble-sheen, .chat-bubble-dot, .chat-spark, .chat-label, .chat-wave { animation: none; }
+              }
+            `}</style>
+            {[
+              { left: '14%', size: 'h-5 w-5', delay: '1s', dots: false, from: 0 },
+              { left: '40%', size: 'h-6 w-6', delay: '1.5s', dots: true, from: 120 },
+              { left: '68%', size: 'h-4 w-4', delay: '2s', dots: false, from: 240 },
+            ].map((b) => (
+              <span
+                key={b.left}
+                className={`chat-bubble absolute bottom-0 ${b.size} overflow-hidden rounded-full`}
+                style={{ left: b.left, animationDelay: b.delay }}
+              >
+                {/* slowly turning swirl of the login pastels */}
+                <span
+                  className="chat-bubble-sheen absolute inset-[-60%]"
+                  style={{ backgroundImage: `conic-gradient(from ${b.from}deg, #ffd4c4, #fad0e1, #f2ceff, #cfdcff, #fad0e1, #ffd4c4)` }}
+                />
+                {/* glass: highlight plus a soft inner rim */}
+                <span
+                  className="absolute inset-0 rounded-full"
+                  style={{
+                    backgroundImage: 'radial-gradient(circle at 30% 26%, rgba(255,255,255,0.95), rgba(255,255,255,0) 42%)',
+                    boxShadow: 'inset 0 0 5px rgba(255,255,255,0.85), inset 0 -3px 6px rgba(143,176,255,0.55)',
+                  }}
+                />
+                {b.dots && (
+                  <span className="absolute inset-0 flex items-center justify-center gap-[2px]">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className="chat-bubble-dot h-[3px] w-[3px] rounded-full bg-[#211527]"
+                        style={{ animationDelay: `${i * 0.18}s` }}
+                      />
+                    ))}
+                  </span>
+                )}
+              </span>
+            ))}
+            {/* tiny sparkles thrown out where each bubble bursts (same timing as the bubble) */}
+            {[
+              { left: '14%', half: 10, delay: 1 },
+              { left: '40%', half: 12, delay: 1.5 },
+              { left: '68%', half: 8, delay: 2 },
+            ].map((b) => (
+              <span
+                key={b.left}
+                className="absolute h-0 w-0"
+                style={{ left: `calc(${b.left} + ${b.half}px)`, bottom: `${66 + b.half}px` }}
+              >
+                {['#f2ceff', '#ffd4c4', '#cfdcff', '#fad0e1', '#f2ceff', '#ffd4c4'].map((c, i) => {
+                  const angle = (i * 60 + 20) * (Math.PI / 180);
+                  const dist = i % 2 ? 22 : 16;
+                  return (
+                    <span
+                      key={i}
+                      className="chat-spark absolute -left-[2px] -top-[2px] h-1 w-1 rounded-full"
+                      style={
+                        {
+                          backgroundColor: c,
+                          boxShadow: '0 0 0 1px rgba(33,21,39,0.22)',
+                          animationDelay: `${b.delay}s`,
+                          '--dx': `${(Math.cos(angle) * dist).toFixed(1)}px`,
+                          '--dy': `${(Math.sin(angle) * dist).toFixed(1)}px`,
+                        } as React.CSSProperties
+                      }
+                    />
+                  );
+                })}
+              </span>
+            ))}
+          </span>
+        )}
+        {/* A little speech bubble above the button that says what the bubbles mean. A new line each round, three rounds only. */}
+        {!open && !hintDone && (
+          <span
+            aria-hidden
+            onAnimationIteration={(e) => {
+              if (e.animationName === 'chat-label') setLabelRound((r) => r + 1);
+            }}
+            onAnimationEnd={(e) => {
+              if (e.animationName === 'chat-label') markHintDone();
+            }}
+            className="chat-label pointer-events-none absolute bottom-full left-0 mb-3 whitespace-nowrap rounded-2xl border border-[#211527]/10 bg-white px-4 py-2.5 text-sm font-semibold text-[#211527] shadow-[0_14px_34px_-14px_rgba(33,21,39,0.5)]"
+          >
+            {CHAT_LINES[labelRound % CHAT_LINES.length].text}
+            {CHAT_LINES[labelRound % CHAT_LINES.length].wave && (
+              <span className="chat-wave ml-1.5" role="presentation">
+                👋
+              </span>
+            )}
+            <span className="absolute -bottom-1.5 left-6 h-3 w-3 rotate-45 border-b border-r border-[#211527]/10 bg-white" />
+          </span>
+        )}
         <AnimatePresence mode="wait" initial={false}>
           {open ? (
             <motion.span

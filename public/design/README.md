@@ -11,14 +11,14 @@ Files the studio already uses:
   16bb0001...jpg   plain black cap (front)
   model-tee.jpg    model wearing a plain black tee (for the "On a person" view)
 
+School items use drawn pictures (shirt, jersey, blazer .svg, each with a -back.svg, and tie.svg).
+To use a real photo instead, add it here and point that garment's photo path in DesignStudioPage.tsx to it.
+
 Add these names and the garment appears in the studio on its own (no code change needed):
-  jersey.jpg       school jersey / sports shirt (front)
-  blazer.jpg       school blazer (front)
   beanie.jpg       beanie (front)
   bucket-hat.jpg   bucket / sun hat (front)
 
-Optional back views (turn on the real Back view for that garment):
-  tee-back.jpg, hoodie-back.jpg, jersey-back.jpg, blazer-back.jpg
+Optional back views: tee-back.jpg, hoodie-back.jpg
 (same rules: plain black, back view, same framing as the front photo)
 
 After adding a photo, tell me and I will fine-tune where the print area sits on it.

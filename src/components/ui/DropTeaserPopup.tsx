@@ -33,7 +33,7 @@ const TEASERS: TeaserTemplate[] = [
   },
   {
     id: 'limited-restock',
-    image: '/images/3.jpg',
+    image: '/images/3.png',
     label: 'Limited Restock',
     title: 'Community favourite is almost back',
     subtitle: 'Restocking this week. Don’t miss the next drop.',

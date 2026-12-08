@@ -1,492 +1,281 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { 
-  Heart, 
-  ArrowLeft, 
-  ShoppingBag, 
-  Trash2, 
-  Eye, 
-  Search,
-  Grid,
-  List,
-  X,
-  Star,
-  Clock,
-  Tag
-} from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Check, Heart, Search, ShoppingBag, Trash2, Undo2, X } from 'lucide-react';
 import { useWishlist } from '../context/WishlistContext';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/useAuth';
-import { Product } from '../types';
-import AuthPrompt from '../components/auth/AuthPrompt';
-import { RetailEmptyState } from '../components/ui/RetailEmptyState';
+import { useProductData } from '../context/ProductDataContext';
+import { useToast } from '../components/ui/ToastProvider';
+import StockAlertButton from '../components/product/StockAlertButton';
+import type { Color, Product, Size } from '../types';
 
-const WishlistPage: React.FC = () => {
-  const { wishlist, removeFromWishlist, clearWishlist, getWishlistCount } = useWishlist();
-  const { addToCart } = useCart();
-  const { isAuthenticated } = useAuth();
-  const navigate = useNavigate();
-  
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
-  const [sortBy, setSortBy] = useState<'date' | 'name' | 'price'>('date');
-  const [filterCategory, setFilterCategory] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [showAuthPrompt, setShowAuthPrompt] = useState(false);
-  const [addingToCart, setAddingToCart] = useState<string | null>(null);
+type Sort = 'recent' | 'name' | 'low' | 'high';
+// Same look as the rest of the shop: R1,250.00
+const rand = (cents: number) => `R${(cents / 100).toFixed(2).replace(/\B(?=(\d{3})+\.)/g, ',')}`;
 
-  // Get unique categories from wishlist items
-  const categories = ['all', ...new Set(wishlist.map(item => item.product.category).filter(Boolean))];
+const SIZE_ORDER = ['XXS', 'XS', 'S', 'M', 'L', 'XL', 'XXL', '2XL', '3XL', '4XL'];
+const sizeRank = (s: string) => { const i = SIZE_ORDER.indexOf(s.toUpperCase()); return i >= 0 ? 100 + i : Number.parseFloat(s) || 999; };
+const bySize = (a: string, b: string) => sizeRank(a) - sizeRank(b);
+const FALLBACK = '/images/placeholder.png';
 
-  // Filter and sort wishlist items
-  const filteredWishlist = wishlist
-    .filter(item => {
-      const productName = item.product.name?.toLowerCase() || '';
-      const productDescription = item.product.description?.toLowerCase() || '';
-      const searchLower = searchQuery.toLowerCase();
-      const matchesSearch = productName.includes(searchLower) || productDescription.includes(searchLower);
-      const matchesCategory = filterCategory === 'all' || item.product.category === filterCategory;
-      return matchesSearch && matchesCategory;
-    })
-    .sort((a, b) => {
-      switch (sortBy) {
-        case 'name':
-          return a.product.name.localeCompare(b.product.name);
-        case 'price':
-          return a.product.price - b.product.price;
-        case 'date':
-        default:
-          return b.addedAt.getTime() - a.addedAt.getTime();
-      }
-    });
-
-  const handleAddToCart = async (product: Product) => {
-    if (!isAuthenticated) {
-      setShowAuthPrompt(true);
-      return;
-    }
-
-    setAddingToCart(product.id);
-    try {
-      // Use default size and color from product
-      const defaultSize = product.sizes?.[0] || 'M';
-      const defaultColor = product.colors?.[0] || { name: 'Default', value: '#000000' };
-      addToCart(product.id, defaultSize, defaultColor, 1);
-      // You could add a toast notification here
-    } catch (error) {
-      console.error('Error adding to cart:', error);
-    } finally {
-      setAddingToCart(null);
-    }
-  };
-
-  const handleRemoveFromWishlist = (productId: string) => {
-    removeFromWishlist(productId);
-  };
-
-  const handleClearWishlist = () => {
-    if (window.confirm('Are you sure you want to clear your entire wishlist?')) {
-      clearWishlist();
-    }
-  };
-
-  const formatDate = (date: Date) => {
-    return new Intl.DateTimeFormat('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    }).format(date);
-  };
-
-  if (wishlist.length === 0) {
-    return (
-      <div className="min-h-screen relative overflow-hidden">
-        {/* Background Image */}
-        <div 
-          className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-          style={{
-            backgroundImage: 'url(/images/background1.jpg)',
-            backgroundAttachment: 'fixed'
-          }}
-        >
-          <div className="absolute inset-0 bg-black/40"></div>
-        </div>
-        
-        {/* Content */}
-        <div className="relative z-10">
-          {/* Header */}
-          <div className="bg-black/20 backdrop-blur-sm border-b border-white/20">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                  <Link
-                    to="/"
-                    className="flex items-center gap-2 text-white/80 hover:text-white transition-colors duration-300"
-                  >
-                    <ArrowLeft size={20} />
-                    <span>Back to Home</span>
-                  </Link>
-                  <div className="h-6 w-px bg-white/30"></div>
-                  <h1 className="text-2xl font-bold text-white">My Wishlist</h1>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Empty State */}
-          <div className="mx-auto max-w-4xl px-4 py-16 sm:px-6 lg:px-8">
-            <RetailEmptyState
-              icon={Heart}
-              title="Your wishlist is empty"
-              description="Save pieces you love from the shop or lookbook, your wishlist syncs when you’re signed in."
-              primaryAction={{ label: 'Browse the shop', to: '/shop' }}
-              secondaryAction={{ label: 'View lookbook', to: '/lookbook' }}
-              surface="hero"
-            />
-          </div>
-        </div>
-      </div>
-    );
+/** What can actually be bought: colours and sizes that have stock (backend products) or the listed ones (sample products). */
+function options(p: Product) {
+  if (p.variants?.length) {
+    const inStock = p.variants.filter((v) => v.stock > 0);
+    const colours = [...new Set(inStock.map((v) => v.color))];
+    return {
+      soldOut: inStock.length === 0,
+      colours: colours.map((name) => p.colors.find((c) => c.name === name) ?? ({ name, value: '#211527' } as Color)),
+      sizesFor: (colour: string) => p.variants!.filter((v) => v.color === colour && v.stock > 0).map((v) => v.size).sort(bySize),
+    };
   }
+  return { soldOut: p.stock <= 0, colours: p.colors, sizesFor: () => [...p.sizes].sort(bySize) as string[] };
+}
+
+const chip = (on: boolean) =>
+  `rounded-full px-4 py-2 text-sm font-semibold capitalize transition ${on ? 'bg-[#211527] text-white' : 'bg-white text-[#211527] ring-1 ring-[#211527]/15 hover:ring-[#211527]/40'}`;
+
+function WishCard({ product, onRemove }: { product: Product; onRemove: () => void }) {
+  const { addToCart } = useCart();
+  const { showToast } = useToast();
+  const opt = useMemo(() => options(product), [product]);
+  const [colour, setColour] = useState(opt.colours[0]?.name ?? '');
+  const sizes = opt.sizesFor(colour);
+  const [size, setSize] = useState<string>('');
+  const [added, setAdded] = useState(false);
+  const activeSize = sizes.includes(size) ? size : sizes.length === 1 ? sizes[0] : '';
+
+  const add = () => {
+    if (!activeSize) return;
+    const c = opt.colours.find((x) => x.name === colour) ?? opt.colours[0] ?? { name: 'Default', value: '#000000' };
+    addToCart(product.id, activeSize as Size, c, 1);
+    showToast(`${product.name} (${activeSize}) added to your cart.`, 'success');
+    setAdded(true);
+    window.setTimeout(() => setAdded(false), 2000);
+  };
 
   return (
-    <div className="min-h-screen relative overflow-hidden">
-      {/* Background Image */}
-      <div 
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat"
-        style={{
-          backgroundImage: 'url(/images/background1.jpg)',
-          backgroundAttachment: 'fixed'
-        }}
-      >
-        <div className="absolute inset-0 bg-black/30"></div>
+    <motion.li
+      layout initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, scale: 0.96 }}
+      className="group flex flex-col overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-[#211527]/[0.07]"
+    >
+      <div className="relative overflow-hidden">
+        <Link to={`/product/${product.id}`} aria-label={`View ${product.name}`}>
+          <img
+            src={product.images[0] || FALLBACK} alt={product.name} loading="lazy"
+            onError={(e) => { const t = e.currentTarget; if (!t.src.endsWith(FALLBACK)) t.src = FALLBACK; }}
+            className={`aspect-[4/5] w-full bg-[#f3eff5] object-cover transition duration-500 group-hover:scale-[1.03] ${opt.soldOut ? 'opacity-60' : ''}`}
+          />
+        </Link>
+        <button
+          type="button" onClick={onRemove} aria-label={`Remove ${product.name} from wishlist`}
+          className="absolute right-3 top-3 grid h-10 w-10 place-items-center rounded-full bg-white/90 text-[#211527] shadow transition hover:bg-white hover:text-red-600"
+        >
+          <X size={16} aria-hidden />
+        </button>
+        {opt.soldOut && <span className="absolute left-3 top-3 rounded-full bg-[#211527] px-3 py-1 text-xs font-semibold text-white">Sold out</span>}
       </div>
-      
-      {/* Content */}
-      <div className="relative z-10">
-        {/* Header */}
-        <div className="bg-black/20 backdrop-blur-sm border-b border-white/20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-4">
-                <Link
-                  to="/"
-                  className="flex items-center gap-2 text-white/80 hover:text-white transition-colors duration-300"
-                >
-                  <ArrowLeft size={20} />
-                  <span>Back to Home</span>
-                </Link>
-                <div className="h-6 w-px bg-white/30"></div>
-                <h1 className="text-2xl font-bold text-white">
-                  My Wishlist ({getWishlistCount()})
-                </h1>
-              </div>
-              <div className="flex items-center gap-4">
-                <button
-                  onClick={handleClearWishlist}
-                  className="text-white/80 hover:text-red-400 transition-colors duration-300 flex items-center gap-2 bg-white/10 backdrop-blur-sm px-4 py-2 rounded-lg border border-white/20 hover:bg-white/20"
-                >
-                  <Trash2 size={16} />
-                  <span>Clear All</span>
-                </button>
-              </div>
-            </div>
-          </div>
+
+      <div className="flex flex-1 flex-col p-4">
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-[#211527]/45">{product.category.replace(/-/g, ' ')}</p>
+        <div className="mt-1 flex items-start justify-between gap-3">
+          <Link to={`/product/${product.id}`} className="font-semibold text-[#211527] hover:underline">{product.name}</Link>
+          <span className="shrink-0 font-bold text-[#211527]">{rand(product.price)}</span>
         </div>
 
-        {/* Filters and Controls */}
-        <div className="bg-black/20 backdrop-blur-sm border-b border-white/20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-            <div className="flex flex-col lg:flex-row gap-6 items-center justify-between">
-              {/* Search */}
-              <div className="relative flex-1 max-w-md">
-                <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-white/60" size={20} />
+        {opt.soldOut ? (
+          <StockAlertButton productId={product.id} />
+        ) : (
+          <>
+            {opt.colours.length > 1 && (
+              <div className="mt-3 flex items-center gap-2" role="radiogroup" aria-label="Colour">
+                {opt.colours.map((c) => (
+                  <button
+                    key={c.name} type="button" role="radio" aria-checked={c.name === colour} aria-label={c.name} title={c.name}
+                    onClick={() => { setColour(c.name); setSize(''); }}
+                    className={`h-6 w-6 rounded-full ring-2 ring-offset-2 transition ${c.name === colour ? 'ring-[#211527]' : 'ring-transparent hover:ring-[#211527]/30'}`}
+                    style={{ backgroundColor: c.value }}
+                  />
+                ))}
+              </div>
+            )}
+            <div className="mt-3 flex flex-wrap gap-1.5" role="radiogroup" aria-label="Size">
+              {sizes.map((s) => (
+                <button
+                  key={s} type="button" role="radio" aria-checked={s === activeSize} onClick={() => setSize(s)}
+                  className={`min-w-[2.5rem] rounded-full px-3 py-1.5 text-xs font-semibold transition ${s === activeSize ? 'bg-[#211527] text-white' : 'bg-[#f3eff5] text-[#211527] hover:bg-[#f2ceff]/70'}`}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+            <button
+              type="button" onClick={add} disabled={!activeSize}
+              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#211527] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#33203f] disabled:cursor-not-allowed disabled:bg-[#211527]/30"
+            >
+              {added ? <><Check size={16} aria-hidden /> Added</> : <><ShoppingBag size={16} aria-hidden /> {activeSize ? 'Add to cart' : 'Choose a size'}</>}
+            </button>
+          </>
+        )}
+      </div>
+    </motion.li>
+  );
+}
+
+const WishlistPage: React.FC = () => {
+  const { wishlist, removeFromWishlist, addToWishlist, clearWishlist } = useWishlist();
+  const { isAuthenticated } = useAuth();
+  const { products } = useProductData();
+
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<Sort>('recent');
+  const [category, setCategory] = useState('all');
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [undo, setUndo] = useState<{ product: Product } | null>(null);
+  const undoTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(undoTimer.current), []);
+
+  const items = wishlist.map((w) => w.product);
+  const categories = ['all', ...new Set(items.map((p) => p.category).filter(Boolean))];
+  useEffect(() => { if (category !== 'all' && !categories.includes(category)) setCategory('all'); }, [category, categories]);
+
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const list = wishlist.filter((w) => (category === 'all' || w.product.category === category) && (!q || `${w.product.name} ${w.product.description}`.toLowerCase().includes(q)));
+    const by: Record<Sort, (a: typeof list[number], b: typeof list[number]) => number> = {
+      recent: (a, b) => b.addedAt.getTime() - a.addedAt.getTime(),
+      name: (a, b) => a.product.name.localeCompare(b.product.name),
+      low: (a, b) => a.product.price - b.product.price,
+      high: (a, b) => b.product.price - a.product.price,
+    };
+    return [...list].sort(by[sort]).map((w) => w.product);
+  }, [wishlist, query, sort, category]);
+
+  const remove = (p: Product) => {
+    removeFromWishlist(p.id);
+    setUndo({ product: p });
+    window.clearTimeout(undoTimer.current);
+    undoTimer.current = window.setTimeout(() => setUndo(null), 6000);
+  };
+  const restore = () => { if (undo) addToWishlist(undo.product); setUndo(null); };
+
+  const suggestions = useMemo(
+    () => products.filter((p) => !wishlist.some((w) => w.product.id === p.id)).slice(0, 4),
+    [products, wishlist],
+  );
+
+  return (
+    <main className="min-h-screen bg-[#f3eff5] pb-24 pt-28">
+      <div className="mx-auto max-w-6xl px-4 sm:px-6">
+        <header className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="flex items-center gap-2 text-sm font-semibold text-[#513a5c]"><Heart className="h-4 w-4" aria-hidden /> Saved for later</p>
+            <h1 className="mt-1 text-3xl font-black tracking-[-0.03em] text-[#211527] sm:text-4xl">
+              My wishlist{items.length > 0 && <span className="ml-2 text-xl font-semibold text-[#211527]/40">{items.length}</span>}
+            </h1>
+          </div>
+          {items.length > 0 && (
+            confirmClear ? (
+              <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm ring-1 ring-[#211527]/10" role="alert">
+                <span className="font-semibold text-[#211527]">Remove all {items.length}?</span>
+                <button onClick={() => { clearWishlist(); setConfirmClear(false); }} className="rounded-full bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700">Yes, clear</button>
+                <button onClick={() => setConfirmClear(false)} className="rounded-full px-3 py-1 font-semibold text-[#211527] hover:bg-[#f3eff5]">Keep</button>
+              </div>
+            ) : (
+              <button onClick={() => setConfirmClear(true)} className="inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-semibold text-[#211527]/70 ring-1 ring-[#211527]/10 transition hover:text-red-600">
+                <Trash2 size={15} aria-hidden /> Clear all
+              </button>
+            )
+          )}
+        </header>
+
+        {!isAuthenticated && (
+          <p className="mt-5 rounded-2xl bg-white px-5 py-3 text-sm text-[#513a5c] ring-1 ring-[#211527]/[0.07]">
+            This list is saved in this browser only. <Link to="/login" className="font-semibold text-[#211527] underline underline-offset-2">Sign in</Link> to keep it on every device.
+          </p>
+        )}
+
+        {items.length === 0 ? (
+          <section className="mt-8 rounded-3xl bg-white p-8 text-center shadow-sm ring-1 ring-[#211527]/[0.07] sm:p-12">
+            <span className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-[#f2ceff]/50 text-[#211527]"><Heart className="h-7 w-7" aria-hidden /></span>
+            <h2 className="mt-5 text-xl font-bold text-[#211527]">Nothing saved yet</h2>
+            <p className="mx-auto mt-2 max-w-md text-sm text-[#513a5c]">Tap the heart on anything you like and it will wait for you here, with sizes ready to pick.</p>
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link to="/shop" className="rounded-full bg-[#211527] px-6 py-3 text-sm font-semibold text-white hover:bg-[#33203f]">Browse the shop</Link>
+              <Link to="/design-studio" className="rounded-full px-6 py-3 text-sm font-semibold text-[#211527] ring-1 ring-[#211527]/20 hover:bg-[#f3eff5]">Design your own</Link>
+            </div>
+          </section>
+        ) : (
+          <>
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="relative sm:w-72">
+                <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#211527]/40" aria-hidden />
                 <input
-                  type="text"
-                  placeholder="Search wishlist..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full pl-10 pr-4 py-3 bg-white/10 backdrop-blur-sm border border-white/30 rounded-xl focus:ring-2 focus:ring-white/50 focus:border-white/50 text-white placeholder-white/60 transition-all duration-300"
+                  value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search your wishlist" aria-label="Search your wishlist"
+                  className="w-full rounded-full border border-[#211527]/15 bg-white py-2.5 pl-10 pr-4 text-sm outline-none focus:border-[#211527] focus:ring-2 focus:ring-[#f2ceff]"
                 />
               </div>
-
-              {/* Filters */}
-              <div className="flex items-center gap-4">
-                <select
-                  value={filterCategory}
-                  onChange={(e) => setFilterCategory(e.target.value)}
-                  className="px-4 py-3 bg-white/10 backdrop-blur-sm border border-white/30 rounded-xl focus:ring-2 focus:ring-white/50 focus:border-white/50 text-white transition-all duration-300"
-                >
-                  {categories.map(category => (
-                    <option key={category} value={category} className="bg-black text-white">
-                      {category === 'all' ? 'All Categories' : category}
-                    </option>
-                  ))}
+              <label className="flex items-center gap-2 text-sm text-[#513a5c]">
+                Sort
+                <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="rounded-full border border-[#211527]/15 bg-white px-4 py-2.5 text-sm font-semibold text-[#211527] outline-none focus:border-[#211527]">
+                  <option value="recent">Recently added</option>
+                  <option value="name">Name A to Z</option>
+                  <option value="low">Price: low to high</option>
+                  <option value="high">Price: high to low</option>
                 </select>
-
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as 'date' | 'name' | 'price')}
-                  className="px-4 py-3 bg-white/10 backdrop-blur-sm border border-white/30 rounded-xl focus:ring-2 focus:ring-white/50 focus:border-white/50 text-white transition-all duration-300"
-                >
-                  <option value="date" className="bg-black text-white">Date Added</option>
-                  <option value="name" className="bg-black text-white">Name</option>
-                  <option value="price" className="bg-black text-white">Price</option>
-                </select>
-
-                {/* View Mode Toggle */}
-                <div className="flex border border-white/30 rounded-xl overflow-hidden">
-                  <button
-                    onClick={() => setViewMode('grid')}
-                    className={`p-3 transition-all duration-300 ${
-                      viewMode === 'grid' 
-                        ? 'bg-white text-black' 
-                        : 'text-white/80 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <Grid size={16} />
-                  </button>
-                  <button
-                    onClick={() => setViewMode('list')}
-                    className={`p-3 transition-all duration-300 ${
-                      viewMode === 'list' 
-                        ? 'bg-white text-black' 
-                        : 'text-white/80 hover:bg-white/10 hover:text-white'
-                    }`}
-                  >
-                    <List size={16} />
-                  </button>
-                </div>
-              </div>
+              </label>
             </div>
-          </div>
-        </div>
 
-        {/* Wishlist Items */}
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <AnimatePresence mode="wait">
-          {viewMode === 'grid' ? (
-            <motion.div
-              key="grid"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6"
-            >
-              {filteredWishlist.map((item) => (
-                <motion.div
-                  key={item.id}
-                  layout
-                  initial={{ opacity: 0, scale: 0.9 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={{ opacity: 0, scale: 0.9 }}
-                  whileHover={{ y: -5, scale: 1.02 }}
-                  className="bg-white/10 backdrop-blur-lg rounded-2xl shadow-2xl hover:shadow-white/20 transition-all duration-300 overflow-hidden group border border-white/20 hover:border-white/30"
-                >
-                  {/* Product Image */}
-                  <div className="relative aspect-square bg-black/20">
-                    <img
-                      src={item.product.images[0] || '/images/placeholder.jpg'}
-                      alt={item.product.name}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                    <button
-                      onClick={() => handleRemoveFromWishlist(item.product.id)}
-                      className="absolute top-3 right-3 p-2 bg-black/60 hover:bg-black/80 backdrop-blur-sm rounded-full shadow-lg opacity-0 group-hover:opacity-100 transition-all duration-300 border border-white/20"
-                    >
-                      <X size={16} className="text-white" />
-                    </button>
-                    {item.product.featured && (
-                      <div className="absolute top-3 left-3 bg-white text-black text-xs px-3 py-1 rounded-full font-bold shadow-lg">
-                        Featured
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Product Info */}
-                  <div className="p-6">
-                    <h3 className="font-bold text-white mb-3 line-clamp-2 text-lg">
-                      {item.product.name}
-                    </h3>
-                    {item.product.description && (
-                      <p className="text-sm text-white/70 mb-3 line-clamp-2">
-                        {item.product.description}
-                      </p>
-                    )}
-                    <div className="flex items-center justify-between mb-4">
-                      <span className="text-xl font-bold text-white">
-                        R{(item.product.price / 100).toFixed(2)}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <Star size={14} className="text-yellow-400 fill-current" />
-                        <span className="text-sm text-white/80">4.5</span>
-                      </div>
-                    </div>
-                    <div className="flex items-center justify-between text-xs text-white/60 mb-5">
-                      <span className="flex items-center gap-1">
-                        <Clock size={12} />
-                        Added {formatDate(item.addedAt)}
-                      </span>
-                      {item.product.category && (
-                        <span className="flex items-center gap-1">
-                          <Tag size={12} />
-                          {item.product.category}
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() => navigate(`/product/${item.product.id}`)}
-                        className="flex-1 bg-white/10 backdrop-blur-sm text-white py-3 px-4 rounded-xl hover:bg-white/20 transition-all duration-300 flex items-center justify-center gap-2 border border-white/30 hover:border-white/50 font-medium"
-                      >
-                        <Eye size={14} />
-                        View
-                      </button>
-                      <button
-                        onClick={() => handleAddToCart(item.product)}
-                        disabled={addingToCart === item.product.id}
-                        className="flex-1 bg-white text-black py-3 px-4 rounded-xl hover:bg-white/90 transition-all duration-300 flex items-center justify-center gap-2 disabled:opacity-50 font-bold shadow-lg hover:shadow-xl"
-                      >
-                        {addingToCart === item.product.id ? (
-                          <div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                        ) : (
-                          <>
-                            <ShoppingBag size={14} />
-                            Add to Cart
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-            </motion.div>
-          ) : (
-            <motion.div
-              key="list"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="space-y-4"
-            >
-              {filteredWishlist.map((item) => (
-                <motion.div
-                  key={item.id}
-                  layout
-                  initial={{ opacity: 0, x: -20 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: 20 }}
-                  className="bg-white/10 backdrop-blur-lg rounded-2xl shadow-2xl hover:shadow-white/20 transition-all duration-300 p-6 border border-white/20 hover:border-white/30"
-                >
-                  <div className="flex items-center gap-6">
-                    {/* Product Image */}
-                    <div className="relative w-24 h-24 bg-black/20 rounded-xl overflow-hidden flex-shrink-0">
-                      <img
-                        src={item.product.images[0] || '/images/placeholder.jpg'}
-                        alt={item.product.name}
-                        className="w-full h-full object-cover"
-                      />
-                    </div>
-
-                    {/* Product Info */}
-                    <div className="flex-1 min-w-0">
-                      <h3 className="font-bold text-white mb-2 text-lg">
-                        {item.product.name}
-                      </h3>
-                      {item.product.description && (
-                        <p className="text-sm text-white/70 mb-3 line-clamp-2">
-                          {item.product.description}
-                        </p>
-                      )}
-                      <div className="flex items-center gap-4 text-sm text-white/60">
-                        <span className="flex items-center gap-1">
-                          <Clock size={12} />
-                          Added {formatDate(item.addedAt)}
-                        </span>
-                        {item.product.category && (
-                          <span className="flex items-center gap-1">
-                            <Tag size={12} />
-                            {item.product.category}
-                          </span>
-                        )}
-                        <div className="flex items-center gap-1">
-                          <Star size={12} className="text-yellow-400 fill-current" />
-                          <span>4.5</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Price and Actions */}
-                    <div className="flex flex-col items-end gap-4">
-                      <span className="text-2xl font-bold text-white">
-                        R{(item.product.price / 100).toFixed(2)}
-                      </span>
-                      <div className="flex items-center gap-3">
-                        <button
-                          onClick={() => navigate(`/product/${item.product.id}`)}
-                          className="p-3 text-white/80 hover:text-white hover:bg-white/10 rounded-xl transition-all duration-300 border border-white/20 hover:border-white/40"
-                        >
-                          <Eye size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleRemoveFromWishlist(item.product.id)}
-                          className="p-3 text-white/80 hover:text-red-400 hover:bg-red-500/20 rounded-xl transition-all duration-300 border border-white/20 hover:border-red-400/50"
-                        >
-                          <Trash2 size={16} />
-                        </button>
-                        <button
-                          onClick={() => handleAddToCart(item.product)}
-                          disabled={addingToCart === item.product.id}
-                          className="bg-white text-black px-6 py-3 rounded-xl hover:bg-white/90 transition-all duration-300 flex items-center gap-2 disabled:opacity-50 font-bold shadow-lg hover:shadow-xl"
-                        >
-                          {addingToCart === item.product.id ? (
-                            <div className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin" />
-                          ) : (
-                            <>
-                              <ShoppingBag size={14} />
-                              Add to Cart
-                            </>
-                          )}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </motion.div>
-              ))}
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-          {filteredWishlist.length === 0 && wishlist.length > 0 && (
-            <div className="text-center py-16">
-              <div className="w-24 h-24 mx-auto mb-6 bg-white/10 backdrop-blur-lg rounded-full flex items-center justify-center border border-white/20">
-                <Search size={32} className="text-white/60" />
+            {categories.length > 2 && (
+              <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="Filter by category">
+                {categories.map((c) => <button key={c} onClick={() => setCategory(c)} className={chip(c === category)}>{c === 'all' ? 'All' : c.replace(/-/g, ' ')}</button>)}
               </div>
-              <h3 className="text-xl font-bold text-white mb-3">No items found</h3>
-              <p className="text-white/70 mb-6">Try adjusting your search or filter criteria</p>
-              <button
-                onClick={() => {
-                  setSearchQuery('');
-                  setFilterCategory('all');
-                }}
-                className="bg-white/10 backdrop-blur-sm text-white px-6 py-3 rounded-xl font-medium hover:bg-white/20 transition-all duration-300 border border-white/30 hover:border-white/50"
-              >
-                Clear filters
-              </button>
-            </div>
-          )}
-        </div>
+            )}
 
-        {/* Auth Prompt */}
-        <AuthPrompt
-          isOpen={showAuthPrompt}
-          onClose={() => setShowAuthPrompt(false)}
-          action="add_to_cart"
-          title="Add to Cart"
-          description="Log in to add items to your cart and start shopping"
-        />
+            {shown.length === 0 ? (
+              <p className="mt-10 text-center text-sm text-[#513a5c]">
+                No saved items match that. <button onClick={() => { setQuery(''); setCategory('all'); }} className="font-semibold text-[#211527] underline underline-offset-2">Clear filters</button>
+              </p>
+            ) : (
+              <ul className="mt-6 grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                <AnimatePresence mode="popLayout">
+                  {shown.map((p) => <WishCard key={p.id} product={p} onRemove={() => remove(p)} />)}
+                </AnimatePresence>
+              </ul>
+            )}
+          </>
+        )}
+
+        {suggestions.length > 0 && (
+          <section className="mt-14" aria-labelledby="more-title">
+            <h2 id="more-title" className="text-lg font-bold text-[#211527]">{items.length ? 'You might also like' : 'Popular right now'}</h2>
+            <ul className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              {suggestions.map((p) => (
+                <li key={p.id}>
+                  <Link to={`/product/${p.id}`} className="block overflow-hidden rounded-2xl bg-white ring-1 ring-[#211527]/[0.07] transition hover:shadow-md">
+                    <img src={p.images[0] || FALLBACK} alt={p.name} loading="lazy" className="aspect-square w-full bg-[#f3eff5] object-cover" />
+                    <span className="block px-3 py-2.5"><span className="block truncate text-sm font-semibold text-[#211527]">{p.name}</span><span className="text-xs text-[#513a5c]">{rand(p.price)}</span></span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
       </div>
-    </div>
+
+      <AnimatePresence>
+        {undo && (
+          <motion.div
+            initial={{ y: 40, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: 40, opacity: 0 }} role="status"
+            className="fixed bottom-6 left-1/2 z-50 flex -translate-x-1/2 items-center gap-4 rounded-full bg-[#211527] py-3 pl-5 pr-3 text-sm text-white shadow-xl"
+          >
+            <span className="max-w-[14rem] truncate">Removed {undo.product.name}</span>
+            <button onClick={restore} className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1.5 font-semibold hover:bg-white/25"><Undo2 size={14} aria-hidden /> Undo</button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </main>
   );
 };
 

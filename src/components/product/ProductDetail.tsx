@@ -8,6 +8,7 @@ import { useHeader } from '../../context/HeaderContext';
 import { useProductData } from '../../context/ProductDataContext';
 import SizeGuide from './SizeGuide';
 import WishlistButton from './WishlistButton';
+import StockAlertButton from './StockAlertButton';
 import { getHoodPayPalPaymentUrl, isHoodProduct } from '../../utils/hoodPayPalLink';
 
 interface ProductDetailProps {
@@ -134,6 +135,10 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ product, onGoBack }) => {
   
   const sizeOptions = product.variants?.length ? product.sizes : ['XS', 'S', 'M', 'L', 'XL', 'XXL'];
   const priceText = `R${(product.price / 100).toFixed(2)}`;
+  // The chosen size has no stock in this colour (shown so the customer can ask to be told when it is back)
+  const sizeSoldOut = Boolean(
+    selectedSize && product.variants?.length && !product.variants.some((v) => v.size === selectedSize && v.color === resolvedColor.name && v.stock > 0),
+  );
   const inStock = product.variants?.length
     ? product.variants.some((v) => v.color === resolvedColor.name && v.stock > 0)
     : product.stock > 0;
@@ -260,6 +265,10 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ product, onGoBack }) => {
                 {inStock ? 'In stock' : 'Out of stock'}
               </span>
             </div>
+
+            {(!inStock || sizeSoldOut) && product.variants?.length ? (
+              <StockAlertButton productId={product.id} size={inStock ? selectedSize : null} />
+            ) : null}
 
             {product.description && (
               <p className="mt-4 text-sm leading-relaxed text-[#513a5c]">{product.description}</p>
@@ -411,7 +420,7 @@ const ProductDetail: React.FC<ProductDetailProps> = ({ product, onGoBack }) => {
                 <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
               </summary>
               <div className="space-y-3 px-5 pb-5 text-sm text-[#513a5c]">
-                <p>R90 nationwide courier, delivered in 2-5 business days. Free delivery applies automatically on orders over R{APP_CONFIG.FREE_SHIPPING_MIN_ZAR}.</p>
+                <p>Courier delivery from R80 (rates vary by province, shown at checkout). Free delivery applies automatically on orders of R{APP_CONFIG.FREE_SHIPPING_MIN_ZAR} or more.</p>
                 <p>Return online orders in-store or online.</p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <a href="/returns" className="rounded-full border border-[#211527]/20 px-4 py-2 text-xs font-semibold text-[#211527] transition hover:bg-[#211527] hover:text-white">

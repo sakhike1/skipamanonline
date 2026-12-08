@@ -2,9 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import { Palette, Send } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
-import { supabase } from '../lib/supabase';
 import { insertDesignRequest } from '../services/designRequestsDb';
-import { generatePublicReference } from '../utils/referenceNumbers';
 import { useToast } from '../components/ui/ToastProvider';
 
 const DesignBriefPage: React.FC = () => {
@@ -20,7 +18,7 @@ const DesignBriefPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.id || !supabase) {
+    if (!user?.id) {
       showToast('Please sign in to submit a design brief.', 'warning');
       return;
     }
@@ -31,9 +29,9 @@ const DesignBriefPage: React.FC = () => {
 
     setSubmitting(true);
     try {
-      const request_number = generatePublicReference('DRQ');
-      await insertDesignRequest(supabase, user.id, {
-        request_number,
+      const { request_number } = await insertDesignRequest({
+        name: user.name || user.email,
+        email: user.email,
         title: title.trim(),
         description: description.trim(),
         category,

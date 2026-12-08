@@ -78,7 +78,7 @@ export const HeaderMobileMenu: React.FC<HeaderMobileMenuProps> = ({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
-          className="mobile-nav-fullscreen fixed inset-0 z-[100] m-0 flex h-[100dvh] max-h-none w-screen max-w-none flex-col overflow-hidden bg-black p-0 md:hidden"
+          className="mobile-nav-fullscreen fixed inset-0 z-[100] m-0 flex h-[100dvh] max-h-none w-screen max-w-none flex-col overflow-hidden bg-black p-0 lg:hidden"
         >
           <motion.div
             initial={{ opacity: 0, y: 12 }}

@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { clearReferral, storedReferral } from '../lib/referral';
+import { Link, useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   CreditCard, 
@@ -56,6 +57,18 @@ const EnhancedCheckoutPage: React.FC = () => {
     'address.province',
     'address.postal_code',
   ] as const;
+
+  // The account loads after the page does: fill in what we know without overwriting typing
+  useEffect(() => {
+    if (!user) return;
+    setShippingData((prev) => ({
+      ...prev,
+      customerName: prev.customerName || user.firstName || '',
+      customerLastName: prev.customerLastName || user.lastName || '',
+      email: prev.email || user.email || '',
+      phone: prev.phone || user.phone || '',
+    }));
+  }, [user]);
 
   const [shippingErrors, setShippingErrors] = useState<Record<string, string>>({});
   const [shippingTouched, setShippingTouched] = useState<Record<string, boolean>>({});
@@ -177,7 +190,7 @@ const EnhancedCheckoutPage: React.FC = () => {
   const priced = priceCart(cart.items, getProductById);
   const subtotal = priced.subtotalCents / 100;
   const [quote, setQuote] = useState<ShippingQuote | null>(null);
-  const [referralCode, setReferralCode] = useState('');
+  const [referralCode, setReferralCode] = useState(() => storedReferral());
 
   useEffect(() => {
     const province = shippingData.address.province;
@@ -210,6 +223,7 @@ const EnhancedCheckoutPage: React.FC = () => {
         { referralCode: referralCode.trim() },
       );
       // The cart stays until PayFast confirms payment (the order page clears it)
+      clearReferral(); // the code is now attached to this order
       sessionStorage.setItem('skipaman:pendingOrder', result.order.id);
       submitToPayFast(result.payfast);
     } catch (e) {
@@ -334,7 +348,7 @@ const EnhancedCheckoutPage: React.FC = () => {
               transition={{ delay: 0.3 }}
               className="mb-12 space-y-5"
             >
-              <h2 className="text-5xl md:text-6xl font-black tracking-tight text-black leading-tight">
+              <h2 className="text-3xl sm:text-5xl md:text-6xl font-black tracking-tight text-black leading-tight">
                 Your Collection Awaits
               </h2>
               <p className="text-xl md:text-2xl text-gray-700 max-w-2xl mx-auto leading-relaxed font-medium">
@@ -442,6 +456,13 @@ const EnhancedCheckoutPage: React.FC = () => {
                     <Truck className="w-6 h-6 text-black mr-3" />
                     <h2 className="text-2xl font-bold text-black">Shipping Information</h2>
                   </div>
+
+                  {!isAuthenticated && (
+                    <div className="mb-6 p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
+                      <Link className="font-bold underline" to="/login?next=/checkout">Sign in</Link> or{' '}
+                      <Link className="font-bold underline" to="/register?next=/checkout">create an account</Link> first, so you don't have to type your address twice.
+                    </div>
+                  )}
 
                   <form onSubmit={handleShippingSubmit} className="space-y-6">
                     {/* Personal Information */}
@@ -691,6 +712,11 @@ const EnhancedCheckoutPage: React.FC = () => {
                           Estimated delivery: <span className="font-semibold text-black">
                             {new Date(quote.estimatedDeliveryFrom).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}, {new Date(quote.estimatedDeliveryTo).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' })}
                           </span>
+                          {quote.startsToday && quote.minutesToCutoff != null && (
+                            <span className="mt-1 block text-green-700">
+                              Pay within {quote.minutesToCutoff >= 60 ? `${Math.floor(quote.minutesToCutoff / 60)}h ${quote.minutesToCutoff % 60}m` : `${quote.minutesToCutoff} min`} and production starts today.
+                            </span>
+                          )}
                         </p>
                       )}
                     </div>
@@ -709,7 +735,7 @@ const EnhancedCheckoutPage: React.FC = () => {
                     </div>
                     {!isAuthenticated && (
                       <div className="p-4 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-900">
-                        Please <a className="font-bold underline" href="/login">sign in</a> or <a className="font-bold underline" href="/register">create an account</a> to place your order. Your cart will be kept.
+                        Please <Link className="font-bold underline" to="/login?next=/checkout">sign in</Link> or <Link className="font-bold underline" to="/register?next=/checkout">create an account</Link> to place your order. Your cart will be kept.
                       </div>
                     )}
                     <div className="flex gap-3">

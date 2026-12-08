@@ -7,7 +7,6 @@ import FilterResultsFillerBanner from '../components/ui/FilterResultsFillerBanne
 import Skeleton from '../components/ui/LoadingSkeleton';
 import { useHeader } from '../context/HeaderContext';
 import { useProductData } from '../context/ProductDataContext';
-import { getFeaturedProducts } from '../data/products';
 import { Product } from '../types';
 
 const PRODUCTS_PER_PAGE = 12;
@@ -57,7 +56,9 @@ const NewArrivalsPage: React.FC = () => {
   const reduceMotion = useReducedMotion();
   const [showFilters, setShowFilters] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [priceRange, setPriceRange] = useState<[number, number]>([0, 50000]);
+  // No upper limit until the customer moves the slider
+  const [priceRange, setPriceRange] = useState<[number, number]>([0, Infinity]);
+  const priceCeiling = Math.max(0, ...products.map((product) => product.price));
   const [isMobile, setIsMobile] = useState(window.innerWidth < 768);
   const [isInitialLoading, setIsInitialLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
@@ -76,15 +77,7 @@ const NewArrivalsPage: React.FC = () => {
     const loadAllProducts = async () => {
       setIsInitialLoading(true);
 
-      let allProducts: Product[] = [];
-
-      if (products && products.length > 0) {
-        allProducts = products.slice(0, maxProducts);
-      } else {
-        allProducts = getFeaturedProducts().slice(0, maxProducts);
-      }
-
-      setDisplayedProducts(allProducts);
+      setDisplayedProducts(products.slice(0, maxProducts));
       setIsInitialLoading(false);
     };
 
@@ -150,8 +143,8 @@ const NewArrivalsPage: React.FC = () => {
       selectedCategory !== null ||
       searchQuery.trim().length > 0 ||
       priceRange[0] > 0 ||
-      priceRange[1] < 50000,
-    [selectedCategory, searchQuery, priceRange]
+      priceRange[1] < priceCeiling,
+    [selectedCategory, searchQuery, priceRange, priceCeiling]
   );
 
   const hasNoResults = !isInitialLoading && filteredProducts.length === 0;
@@ -194,7 +187,7 @@ const NewArrivalsPage: React.FC = () => {
 
   const clearFilters = () => {
     setSelectedCategory(null);
-    setPriceRange([0, 50000]);
+    setPriceRange([0, Infinity]);
     setSearchQuery('');
     setCurrentPage(1);
   };
@@ -464,14 +457,14 @@ const NewArrivalsPage: React.FC = () => {
                   <label htmlFor="new-arrivals-price-cap" className="text-sm font-semibold text-[#382634]">Price cap</label>
                   <div className="mt-2 flex justify-between text-xs text-neutral-600">
                     <span>R{(priceRange[0] / 100).toFixed(0)}</span>
-                    <span>R{(priceRange[1] / 100).toFixed(0)}</span>
+                    <span>R{(Math.min(priceRange[1], priceCeiling) / 100).toFixed(0)}</span>
                   </div>
                   <input
                     id="new-arrivals-price-cap"
                     type="range"
                     min={0}
-                    max={50000}
-                    value={priceRange[1]}
+                    max={priceCeiling}
+                    value={Math.min(priceRange[1], priceCeiling)}
                     onChange={(e) => {
                       setPriceRange([priceRange[0], Number(e.target.value)]);
                       setCurrentPage(1);

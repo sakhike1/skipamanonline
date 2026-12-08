@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { generatePublicReference } from '../utils/referenceNumbers';
+import { skip } from '../lib/skipApi';
 
 export type SupportTicketRow = {
   id: string;
@@ -38,42 +38,30 @@ export async function fetchSupportTicketsForUser(supabase: SupabaseClient, userI
   return (data ?? []) as SupportTicketRow[];
 }
 
-export async function createSupportTicket(
-  supabase: SupabaseClient,
-  payload: {
-    userId: string | null;
-    guestName?: string;
-    guestEmail?: string;
-    subject: string;
-    body: string;
-    category: string;
-  },
-): Promise<{ ticket_number: string }> {
-  const ticket_number = generatePublicReference('SKT');
+const API_CATEGORIES = ['general', 'order', 'delivery', 'returns', 'printing', 'account'] as const;
+const CATEGORY_ALIASES: Record<string, (typeof API_CATEGORIES)[number]> = { shipping: 'delivery', product: 'general' };
 
-  if (payload.userId) {
-    const { error } = await supabase.from('support_tickets').insert({
-      ticket_number,
-      user_id: payload.userId,
-      subject: payload.subject,
-      body: payload.body,
-      category: payload.category || 'general',
-    });
-    if (error) throw error;
-    return { ticket_number };
-  }
-
-  const { error } = await supabase.from('support_tickets').insert({
-    ticket_number,
-    user_id: null,
-    guest_name: payload.guestName ?? null,
-    guest_email: payload.guestEmail ?? null,
+/** Opens a ticket on the Skipaman API. Signed-in customers are recognised by their session; guests need name and email. */
+export async function createSupportTicket(payload: {
+  guestName?: string;
+  guestEmail?: string;
+  subject: string;
+  body: string;
+  category: string;
+  orderRef?: string;
+}): Promise<{ ticket_number: string; accessToken?: string }> {
+  const raw = (payload.category || 'general').toLowerCase();
+  const category = (API_CATEGORIES as readonly string[]).includes(raw) ? raw : CATEGORY_ALIASES[raw] ?? 'general';
+  const orderDigits = payload.orderRef?.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  const r = await skip.post<{ number: number; accessToken?: string }>('/support/tickets', {
     subject: payload.subject,
-    body: payload.body,
-    category: payload.category || 'general',
+    message: payload.body,
+    category,
+    guestName: payload.guestName || undefined,
+    guestEmail: payload.guestEmail || undefined,
+    orderNumber: orderDigits ? Number(orderDigits) : undefined,
   });
-  if (error) throw error;
-  return { ticket_number };
+  return { ticket_number: `SKT-${String(r.number).padStart(5, '0')}`, accessToken: r.accessToken };
 }
 
 export async function updateSupportTicketAdmin(

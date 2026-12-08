@@ -2,16 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/useAuth';
 import { motion, AnimatePresence } from 'framer-motion';
 import { supabase } from '../../lib/supabase';
-import { 
-  CheckCircle, 
-  AlertTriangle, 
-  Info, 
-  XCircle, 
-  X,
-  Package,
-  Truck,
-  Bell
-} from 'lucide-react';
+import NoticeCard, { type NoticeTone } from '../ui/NoticeCard';
 
 interface ToastNotification {
   id: string;
@@ -126,56 +117,8 @@ const ToastNotification: React.FC<ToastContainerProps> = ({
     setToasts(prev => prev.filter(toast => toast.id !== toastId));
   };
 
-  const getToastIcon = (type: string) => {
-    switch (type) {
-      case 'success':
-        return CheckCircle;
-      case 'error':
-        return XCircle;
-      case 'warning':
-        return AlertTriangle;
-      case 'order_update':
-        return Package;
-      case 'admin_message':
-        return Bell;
-      default:
-        return Info;
-    }
-  };
-
-  const getToastColor = (type: string) => {
-    switch (type) {
-      case 'success':
-        return 'bg-green-50 border-green-200 text-green-800';
-      case 'error':
-        return 'bg-red-50 border-red-200 text-red-800';
-      case 'warning':
-        return 'bg-yellow-50 border-yellow-200 text-yellow-800';
-      case 'order_update':
-        return 'bg-blue-50 border-blue-200 text-blue-800';
-      case 'admin_message':
-        return 'bg-purple-50 border-purple-200 text-purple-800';
-      default:
-        return 'bg-gray-50 border-gray-200 text-gray-800';
-    }
-  };
-
-  const getIconColor = (type: string) => {
-    switch (type) {
-      case 'success':
-        return 'text-green-500';
-      case 'error':
-        return 'text-red-500';
-      case 'warning':
-        return 'text-yellow-500';
-      case 'order_update':
-        return 'text-blue-500';
-      case 'admin_message':
-        return 'text-purple-500';
-      default:
-        return 'text-gray-500';
-    }
-  };
+  const toneOf = (type: ToastNotification['type']): NoticeTone =>
+    type === 'order_update' ? 'order' : type === 'admin_message' ? 'message' : type;
 
   const getPositionClasses = () => {
     switch (position) {
@@ -197,62 +140,27 @@ const ToastNotification: React.FC<ToastContainerProps> = ({
   }
 
   return (
-    <div className={`fixed ${getPositionClasses()} z-50 space-y-2 max-w-sm`}>
+    <div className={`fixed ${getPositionClasses()} z-50 w-[calc(100%-2rem)] max-w-sm space-y-2.5`}>
       <AnimatePresence>
-        {toasts.map((toast, index) => {
-          const Icon = getToastIcon(toast.type);
-          
-          return (
-            <motion.div
-              key={toast.id}
-              initial={{ opacity: 0, x: position.includes('right') ? 300 : -300, scale: 0.8 }}
-              animate={{ opacity: 1, x: 0, scale: 1 }}
-              exit={{ opacity: 0, x: position.includes('right') ? 300 : -300, scale: 0.8 }}
-              transition={{ 
-                delay: index * 0.1,
-                type: "spring",
-                stiffness: 300,
-                damping: 30
-              }}
-              className={`border rounded-lg shadow-lg p-4 ${getToastColor(toast.type)}`}
-            >
-              <div className="flex items-start space-x-3">
-                <div className={`flex-shrink-0 ${getIconColor(toast.type)}`}>
-                  <Icon className="h-5 w-5" />
-                </div>
-                
-                <div className="flex-1 min-w-0">
-                  <h4 className="text-sm font-medium">
-                    {toast.title}
-                  </h4>
-                  <p className="text-sm mt-1 opacity-90">
-                    {toast.message}
-                  </p>
-                  <p className="text-xs mt-1 opacity-75">
-                    {new Date(toast.timestamp).toLocaleTimeString()}
-                  </p>
-                </div>
-                
-                <button
-                  onClick={() => removeToast(toast.id)}
-                  className="flex-shrink-0 text-gray-400 hover:text-gray-600 focus:outline-none"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-              
-              {/* Progress bar for auto-dismiss */}
-              {toast.duration && toast.duration > 0 && (
-                <motion.div
-                  className="absolute bottom-0 left-0 h-1 bg-current opacity-30 rounded-b-lg"
-                  initial={{ width: '100%' }}
-                  animate={{ width: '0%' }}
-                  transition={{ duration: toast.duration / 1000, ease: 'linear' }}
-                />
-              )}
-            </motion.div>
-          );
-        })}
+        {toasts.map((toast, index) => (
+          <motion.div
+            key={toast.id}
+            initial={{ opacity: 0, x: position.includes('right') ? 300 : -300, scale: 0.8 }}
+            animate={{ opacity: 1, x: 0, scale: 1 }}
+            exit={{ opacity: 0, x: position.includes('right') ? 300 : -300, scale: 0.8 }}
+            transition={{ delay: index * 0.1, type: 'spring', stiffness: 300, damping: 30 }}
+          >
+            <NoticeCard
+              tone={toneOf(toast.type)}
+              title={toast.title}
+              message={toast.message}
+              meta={new Date(toast.timestamp).toLocaleTimeString()}
+              action={toast.actionUrl ? { to: toast.actionUrl, label: 'View' } : undefined}
+              duration={toast.duration}
+              onClose={() => removeToast(toast.id)}
+            />
+          </motion.div>
+        ))}
       </AnimatePresence>
     </div>
   );

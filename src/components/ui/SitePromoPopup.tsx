@@ -19,7 +19,8 @@ const PROMO = {
   body: `On every order over R${APP_CONFIG.FREE_SHIPPING_MIN_ZAR}, with tracking on every shipment.`,
   cta: { label: 'Shop now', to: '/shop' },
   code: null as string | null,
-  showAfterMs: 6000,
+  // Later than the Design Studio popup (5s) so the two never stack
+  showAfterMs: 26000,
   visibleForMs: 10000,
   /** How long to leave people alone once they have seen it. */
   hideForHours: 24,

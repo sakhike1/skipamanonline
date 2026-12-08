@@ -1,375 +1,402 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { ArrowUpRight, Brush, CheckCircle2, AlertCircle, Heart, KeyRound, LogOut, Mail, Package, Pencil, Phone, ShieldCheck } from 'lucide-react';
 import { useAuth } from '../context/useAuth';
-import { supabase } from '../lib/supabase';
-import { 
-  User as UserIcon, 
-  Mail, 
-  Phone, 
-  Calendar, 
-  MapPin, 
-  Edit3, 
-  Save, 
-  X,
-  CheckCircle,
-  AlertCircle
-} from 'lucide-react';
+import { skip } from '../lib/skipApi';
+import ReferralCard from '../components/profile/ReferralCard';
+import LoyaltyCard from '../components/profile/LoyaltyCard';
+import MyDesignsCard from '../components/profile/MyDesignsCard';
+import { favouriteIds, listOrders, myDesignRequests, type MyDesignRequest } from '../services/shopApi';
+
+type Notice = { type: 'success' | 'error'; text: string };
+
+const REQUEST_STATUS: Record<string, { label: string; tone: string }> = {
+  NEW: { label: 'Received', tone: 'bg-[#f3eff5] text-[#513a5c]' },
+  QUOTED: { label: 'Quote ready', tone: 'bg-[#f2ceff]/70 text-[#211527]' },
+  APPROVED: { label: 'Approved', tone: 'bg-emerald-100 text-emerald-800' },
+  IN_PRODUCTION: { label: 'In production', tone: 'bg-sky-100 text-sky-800' },
+  DONE: { label: 'Ready', tone: 'bg-emerald-100 text-emerald-800' },
+  DECLINED: { label: 'Not taken on', tone: 'bg-red-50 text-red-700' },
+};
+
+/** The summary is plain text written by the studio or branding form: pick a readable title and detail line. */
+function describeRequest(summary: string) {
+  const lines = summary.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const studio = lines[0] === 'Design Studio request';
+  const title = studio ? `Design Studio: ${(lines[1] ?? '').replace(/^Garment:\s*/, '')}` : lines[0] ?? 'Design request';
+  const detail = lines.find((l) => l.startsWith('Quantities:'))?.replace(/^Quantities:\s*/, '');
+  return { title, detail };
+}
+
+const TABS = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'rewards', label: 'Rewards' },
+  { id: 'designs', label: 'Designs' },
+  { id: 'security', label: 'Security' },
+] as const;
+type Tab = (typeof TABS)[number]['id'];
+
+/** The tab lives in the address (#rewards), so links and the back button work. */
+const tabFrom = (hash: string): Tab => {
+  const h = hash.replace('#', '');
+  if (h === 'design-requests') return 'designs';
+  return TABS.find((t) => t.id === h)?.id ?? 'overview';
+};
+
+const fieldLabel = 'text-[11px] font-semibold uppercase tracking-[0.16em] text-[#211527]/50';
+const inputClass =
+  'mt-2 block w-full rounded-2xl border border-[#211527]/15 bg-white px-4 py-3 text-[15px] text-[#211527] placeholder:text-[#211527]/35 outline-none transition focus:border-[#211527]/50 focus:ring-4 focus:ring-[#f2ceff]/70 disabled:opacity-60';
 
 const ProfilePage: React.FC = () => {
-  const { user, isAuthenticated } = useAuth();
-  const [isEditing, setIsEditing] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  
-  const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    phone: '',
-    dateOfBirth: '',
-    gender: '' as 'male' | 'female' | 'other' | 'prefer_not_to_say' | ''
-  });
+  const { user, isAuthenticated, refreshUser, logout } = useAuth();
+  const navigate = useNavigate();
+  const tab = tabFrom(useLocation().hash);
 
-  // Initialize form data when user data is available
-  useEffect(() => {
-    if (user) {
-      setFormData({
-        firstName: user.firstName || '',
-        lastName: user.lastName || '',
-        email: user.email || '',
-        phone: (user as any).phone || '',
-        dateOfBirth: (user as any).dateOfBirth || '',
-        gender: (user as any).gender || ''
-      });
-    }
-  }, [user]);
+  const [editing, setEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [form, setForm] = useState({ firstName: '', lastName: '', phone: '' });
+  const [requests, setRequests] = useState<MyDesignRequest[] | null>(null);
+  const [counts, setCounts] = useState<{ orders: number | null; favourites: number | null }>({ orders: null, favourites: null });
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-  };
-
-  const handleSave = async () => {
+  const reset = () => {
     if (!user) return;
+    setForm({ firstName: user.firstName || '', lastName: user.lastName || '', phone: user.phone || '' });
+  };
 
-    setIsLoading(true);
-    setMessage(null);
+  useEffect(reset, [user]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Real numbers from the backend; if either request fails we simply hide that figure.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    let cancelled = false;
+    listOrders()
+      .then((o) => !cancelled && setCounts((c) => ({ ...c, orders: o.length })))
+      .catch(() => undefined);
+    favouriteIds()
+      .then((f) => !cancelled && setCounts((c) => ({ ...c, favourites: f.length })))
+      .catch(() => undefined);
+    myDesignRequests()
+      .then((r) => !cancelled && setRequests(r))
+      .catch(() => !cancelled && setRequests([]));
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated]);
+
+  const initials = useMemo(
+    () => `${user?.firstName?.[0] ?? ''}${user?.lastName?.[0] ?? ''}`.toUpperCase() || (user?.email?.[0] ?? '?').toUpperCase(),
+    [user],
+  );
+
+  const onChange = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const name = `${form.firstName} ${form.lastName}`.trim();
+    if (!name) return setNotice({ type: 'error', text: 'Please enter your name.' });
+    setSaving(true);
+    setNotice(null);
     try {
-      if (!supabase) throw new Error('Supabase is not configured.');
-
-      const fullName = `${formData.firstName} ${formData.lastName}`.trim();
-      const { error: profileErr } = await supabase
-        .from('profiles')
-        .update({
-          full_name: fullName,
-          phone: formData.phone || null,
-        })
-        .eq('id', user.id);
-
-      if (profileErr) throw profileErr;
-
-      const { error: metaErr } = await supabase.auth.updateUser({
-        data: {
-          firstName: formData.firstName,
-          lastName: formData.lastName,
-          full_name: fullName,
-          dateOfBirth: formData.dateOfBirth,
-          gender: formData.gender,
-        },
-      });
-
-      if (metaErr) throw metaErr;
-
-      setMessage({ type: 'success', text: 'Profile updated successfully!' });
-      setIsEditing(false);
-    } catch (error: unknown) {
-      const text = error instanceof Error ? error.message : 'Failed to update profile';
-      setMessage({ type: 'error', text });
+      await skip.patch('/auth/me', { name, phone: form.phone.trim() || null });
+      await refreshUser();
+      setEditing(false);
+      setNotice({ type: 'success', text: 'Your details have been updated.' });
+    } catch (err) {
+      setNotice({ type: 'error', text: err instanceof Error ? err.message : 'Could not save your details. Please try again.' });
     } finally {
-      setIsLoading(false);
+      setSaving(false);
     }
   };
 
-  const handleCancel = () => {
-    if (user) {
-      setFormData({
-        firstName: user.firstName || '',
-        lastName: user.lastName || '',
-        email: user.email || '',
-        phone: (user as any).phone || '',
-        dateOfBirth: (user as any).dateOfBirth || '',
-        gender: (user as any).gender || ''
-      });
-    }
-    setIsEditing(false);
-    setMessage(null);
+  const cancel = () => {
+    reset();
+    setEditing(false);
+    setNotice(null);
   };
 
   if (!isAuthenticated || !user) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 flex items-center justify-center">
-        <div className="text-center">
-          <AlertCircle className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-          <h2 className="text-2xl font-bold text-gray-600 mb-2">Access Denied</h2>
-          <p className="text-gray-500">Please log in to view your profile.</p>
+      <main className="grid min-h-svh place-items-center bg-[#f3eff5] px-4 pt-24">
+        <div className="max-w-sm rounded-[2rem] bg-white p-8 text-center shadow-[0_30px_80px_-40px_rgba(33,21,39,0.45)] ring-1 ring-[#211527]/10">
+          <h1 className="text-xl font-semibold tracking-tight text-[#211527]">Sign in to see your profile</h1>
+          <Link to="/login?next=/profile" className="mt-5 inline-flex rounded-full bg-[#211527] px-6 py-3 text-sm font-semibold text-white transition hover:bg-[#33203f]">
+            Sign in
+          </Link>
         </div>
-      </div>
+      </main>
     );
   }
 
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-gray-100 pt-20 pb-8">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8">
-        {/* Header */}
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">My Profile</h1>
-          <p className="text-gray-600">Manage your personal information and account settings</p>
-        </motion.div>
+  const fullName = `${user.firstName} ${user.lastName}`.trim() || 'Your account';
+  const memberSince = new Date(user.createdAt).toLocaleDateString('en-ZA', { month: 'long', year: 'numeric' });
 
-        {/* Message */}
-        {message && (
-          <motion.div
-            initial={{ opacity: 0, y: -10 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`mb-6 p-4 rounded-lg flex items-center ${
-              message.type === 'success' 
-                ? 'bg-green-50 text-green-800 border border-green-200' 
-                : 'bg-red-50 text-red-800 border border-red-200'
-            }`}
-          >
-            {message.type === 'success' ? (
-              <CheckCircle className="w-5 h-5 mr-3" />
-            ) : (
-              <AlertCircle className="w-5 h-5 mr-3" />
-            )}
-            {message.text}
-          </motion.div>
-        )}
-
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Profile Card */}
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="lg:col-span-1"
-          >
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-              <div className="text-center">
-                <div className="w-24 h-24 bg-gradient-to-br from-purple-500 to-pink-500 rounded-full flex items-center justify-center mx-auto mb-4">
-                  <UserIcon className="w-12 h-12 text-white" />
-                </div>
-                <h3 className="text-xl font-semibold text-gray-900">
-                  {user.firstName} {user.lastName}
-                </h3>
-                <p className="text-gray-600 mb-2">{user.email}</p>
-                <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${
-                  user.role === 'admin' 
-                    ? 'bg-purple-100 text-purple-800' 
-                    : 'bg-green-100 text-green-800'
-                }`}>
-                  {user.role === 'admin' ? 'Administrator' : 'Customer'}
-                </span>
-              </div>
-              
-              <div className="mt-6 pt-6 border-t border-gray-200">
-                <div className="flex items-center text-sm text-gray-600 mb-2">
-                  <Calendar className="w-4 h-4 mr-2" />
-                  Member since {new Date(user.createdAt).toLocaleDateString()}
-                </div>
-                <div className="flex items-center text-sm text-gray-600">
-                  <CheckCircle className="w-4 h-4 mr-2 text-green-500" />
-                  Account verified
-                </div>
-              </div>
-            </div>
-          </motion.div>
-
-          {/* Profile Form */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="lg:col-span-2"
-          >
-            <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-              <div className="flex items-center justify-between mb-6">
-                <h2 className="text-xl font-semibold text-gray-900">Personal Information</h2>
-                {!isEditing ? (
-                  <button
-                    onClick={() => setIsEditing(true)}
-                    className="flex items-center px-4 py-2 text-sm font-medium text-purple-600 bg-purple-50 hover:bg-purple-100 rounded-lg transition-colors"
-                  >
-                    <Edit3 className="w-4 h-4 mr-2" />
-                    Edit Profile
-                  </button>
-                ) : (
-                  <div className="flex space-x-3">
-                    <button
-                      onClick={handleCancel}
-                      className="flex items-center px-4 py-2 text-sm font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 rounded-lg transition-colors"
-                    >
-                      <X className="w-4 h-4 mr-2" />
-                      Cancel
-                    </button>
-                    <button
-                      onClick={handleSave}
-                      disabled={isLoading}
-                      className="flex items-center px-4 py-2 text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 disabled:opacity-50 rounded-lg transition-colors"
-                    >
-                      {isLoading ? (
-                        <div className="w-4 h-4 mr-2 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      ) : (
-                        <Save className="w-4 h-4 mr-2" />
-                      )}
-                      Save Changes
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                {/* First Name */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    First Name
-                  </label>
-                  <div className="relative">
-                    <UserIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="text"
-                      name="firstName"
-                      value={formData.firstName}
-                      onChange={handleInputChange}
-                      disabled={!isEditing}
-                      className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
-                        isEditing 
-                          ? 'border-gray-300 bg-white' 
-                          : 'border-gray-200 bg-gray-50'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Last Name */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Last Name
-                  </label>
-                  <div className="relative">
-                    <UserIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="text"
-                      name="lastName"
-                      value={formData.lastName}
-                      onChange={handleInputChange}
-                      disabled={!isEditing}
-                      className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
-                        isEditing 
-                          ? 'border-gray-300 bg-white' 
-                          : 'border-gray-200 bg-gray-50'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Email */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Email Address
-                  </label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="email"
-                      name="email"
-                      value={formData.email}
-                      disabled={true}
-                      className="w-full pl-10 pr-4 py-3 border border-gray-200 bg-gray-50 rounded-lg text-gray-500"
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">Email cannot be changed</p>
-                </div>
-
-                {/* Phone */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Phone Number
-                  </label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="tel"
-                      name="phone"
-                      value={formData.phone}
-                      onChange={handleInputChange}
-                      disabled={!isEditing}
-                      className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
-                        isEditing 
-                          ? 'border-gray-300 bg-white' 
-                          : 'border-gray-200 bg-gray-50'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Date of Birth */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Date of Birth
-                  </label>
-                  <div className="relative">
-                    <Calendar className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-400" />
-                    <input
-                      type="date"
-                      name="dateOfBirth"
-                      value={formData.dateOfBirth}
-                      onChange={handleInputChange}
-                      disabled={!isEditing}
-                      className={`w-full pl-10 pr-4 py-3 border rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
-                        isEditing 
-                          ? 'border-gray-300 bg-white' 
-                          : 'border-gray-200 bg-gray-50'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                {/* Gender */}
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-2">
-                    Gender
-                  </label>
-                  <select
-                    name="gender"
-                    value={formData.gender}
-                    onChange={handleInputChange}
-                    disabled={!isEditing}
-                    className={`w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent ${
-                      isEditing 
-                        ? 'border-gray-300 bg-white' 
-                        : 'border-gray-200 bg-gray-50'
-                    }`}
-                  >
-                    <option value="">Select gender</option>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                    <option value="other">Other</option>
-                    <option value="prefer_not_to_say">Prefer not to say</option>
-                  </select>
-                </div>
-              </div>
-            </div>
-          </motion.div>
+  const stat = (to: string, icon: React.ReactNode, label: string, value: number | null) => (
+    <Link
+      to={to}
+      className="group flex items-center justify-between rounded-3xl bg-white p-5 ring-1 ring-[#211527]/10 transition hover:-translate-y-0.5 hover:shadow-[0_20px_50px_-30px_rgba(33,21,39,0.5)]"
+    >
+      <div className="flex items-center gap-4">
+        <span className="grid h-11 w-11 place-items-center rounded-2xl bg-[#f3eff5] text-[#211527]">{icon}</span>
+        <div>
+          <p className="text-2xl font-semibold leading-none tracking-tight text-[#211527]">{value ?? '–'}</p>
+          <p className="mt-1.5 text-sm text-[#6b5a73]">{label}</p>
         </div>
       </div>
+      <ArrowUpRight className="h-5 w-5 text-[#211527]/30 transition group-hover:text-[#211527]" aria-hidden />
+    </Link>
+  );
+
+  const row = (icon: React.ReactNode, label: string, value: string | undefined) => (
+    <div className="flex items-start gap-4 py-4">
+      <span className="mt-0.5 text-[#211527]/40">{icon}</span>
+      <div className="min-w-0">
+        <p className={fieldLabel}>{label}</p>
+        <p className={`mt-1.5 break-words text-[15px] ${value ? 'text-[#211527]' : 'text-[#211527]/40'}`}>{value || 'Not added yet'}</p>
+      </div>
     </div>
+  );
+
+  return (
+    <main className="min-h-svh bg-[#f3eff5] px-4 pb-20 pt-24 sm:px-6">
+      <div className="mx-auto max-w-4xl space-y-5">
+        {/* Identity */}
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+          className="overflow-hidden rounded-[2rem] bg-white shadow-[0_30px_80px_-45px_rgba(33,21,39,0.5)] ring-1 ring-[#211527]/10"
+        >
+          <div className="h-24 bg-[linear-gradient(120deg,#ffd4c4,#fad0e1,#f2ceff,#cfdcff)] sm:h-28" aria-hidden />
+          <div className="px-6 sm:px-9">
+            <div className="-mt-12 flex flex-col gap-5 sm:-mt-14 sm:flex-row sm:items-end sm:justify-between">
+              <div className="flex items-end gap-5">
+                <div
+                  className="grid h-24 w-24 shrink-0 place-items-center rounded-full bg-[#211527] text-3xl font-semibold tracking-tight text-white ring-4 ring-white sm:h-28 sm:w-28 sm:text-4xl"
+                  aria-hidden
+                >
+                  {initials}
+                </div>
+                <div className="pb-1">
+                  <h1 className="text-2xl font-semibold tracking-tight text-[#211527] sm:text-3xl">{fullName}</h1>
+                  <p className="mt-1 text-sm text-[#6b5a73]">
+                    {user.role === 'admin' ? 'Administrator' : 'Customer'} · Member since {memberSince}
+                  </p>
+                </div>
+              </div>
+              {!editing && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotice(null);
+                    setEditing(true);
+                    navigate('#overview', { replace: true });
+                  }}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-[#211527]/20 bg-white px-5 py-2.5 text-sm font-semibold text-[#211527] transition hover:bg-[#211527] hover:text-white"
+                >
+                  <Pencil className="h-4 w-4" aria-hidden /> Edit details
+                </button>
+              )}
+            </div>
+            <nav aria-label="Profile sections" className="-mx-2 mt-6 flex gap-1 overflow-x-auto border-t border-[#211527]/[0.07] py-3">
+              {TABS.map((t) => (
+                <Link
+                  key={t.id}
+                  to={`#${t.id}`}
+                  replace
+                  aria-current={tab === t.id ? 'page' : undefined}
+                  className={`relative shrink-0 rounded-full px-5 py-2 text-sm font-semibold transition-colors ${tab === t.id ? 'text-white' : 'text-[#6b5a73] hover:text-[#211527]'}`}
+                >
+                  {tab === t.id && <motion.span layoutId="profile-tab" className="absolute inset-0 rounded-full bg-[#211527]" transition={{ type: 'spring', stiffness: 420, damping: 34 }} />}
+                  <span className="relative">{t.label}</span>
+                </Link>
+              ))}
+            </nav>
+          </div>
+        </motion.section>
+
+        {notice && (
+          <div
+            role={notice.type === 'error' ? 'alert' : 'status'}
+            className={`flex items-center gap-3 rounded-2xl px-5 py-3.5 text-sm ${
+              notice.type === 'success' ? 'bg-emerald-50 text-emerald-800 ring-1 ring-emerald-200' : 'bg-red-50 text-red-800 ring-1 ring-red-200'
+            }`}
+          >
+            {notice.type === 'success' ? <CheckCircle2 className="h-5 w-5 shrink-0" aria-hidden /> : <AlertCircle className="h-5 w-5 shrink-0" aria-hidden />}
+            {notice.text}
+          </div>
+        )}
+
+        {tab === 'overview' && (
+        <>
+        {/* Quick links with real numbers */}
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.06, ease: [0.22, 1, 0.36, 1] }}
+          className="grid gap-4 sm:grid-cols-2"
+        >
+          {stat('/orders', <Package className="h-5 w-5" aria-hidden />, 'Orders', counts.orders)}
+          {stat('/wishlist', <Heart className="h-5 w-5" aria-hidden />, 'Saved favourites', counts.favourites)}
+        </motion.div>
+
+        {/* Details */}
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.12, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-[2rem] bg-white p-6 shadow-[0_30px_80px_-55px_rgba(33,21,39,0.5)] ring-1 ring-[#211527]/10 sm:p-9"
+        >
+          <h2 className="text-lg font-semibold tracking-tight text-[#211527]">Personal details</h2>
+
+          {editing ? (
+            <form onSubmit={save} className="mt-6 space-y-5">
+              <div className="grid gap-5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="firstName" className={fieldLabel}>First name</label>
+                  <input id="firstName" name="firstName" value={form.firstName} onChange={onChange} autoComplete="given-name" required className={inputClass} />
+                </div>
+                <div>
+                  <label htmlFor="lastName" className={fieldLabel}>Last name</label>
+                  <input id="lastName" name="lastName" value={form.lastName} onChange={onChange} autoComplete="family-name" className={inputClass} />
+                </div>
+              </div>
+              <div>
+                <label htmlFor="phone" className={fieldLabel}>Mobile number</label>
+                <input id="phone" name="phone" type="tel" value={form.phone} onChange={onChange} autoComplete="tel" placeholder="082 123 4567" className={inputClass} />
+                <p className="mt-2 text-xs text-[#6b5a73]">We use this to send you order updates on WhatsApp.</p>
+              </div>
+              <div>
+                <p className={fieldLabel}>Email</p>
+                <p className="mt-2 rounded-2xl bg-[#f3eff5] px-4 py-3 text-[15px] text-[#211527]/70">{user.email}</p>
+                <p className="mt-2 text-xs text-[#6b5a73]">Your email is your sign-in and can't be changed here.</p>
+              </div>
+              <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+                <button type="button" onClick={cancel} disabled={saving} className="rounded-full border border-[#211527]/20 px-6 py-3 text-sm font-semibold text-[#211527] transition hover:bg-[#f3eff5] disabled:opacity-60">
+                  Cancel
+                </button>
+                <button type="submit" disabled={saving} className="rounded-full bg-[#211527] px-7 py-3 text-sm font-semibold text-white transition hover:bg-[#33203f] disabled:opacity-60">
+                  {saving ? 'Saving…' : 'Save changes'}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <div className="mt-2 divide-y divide-[#211527]/10">
+              {row(<Mail className="h-5 w-5" aria-hidden />, 'Email', user.email)}
+              {row(<Phone className="h-5 w-5" aria-hidden />, 'Mobile number', user.phone)}
+            </div>
+          )}
+        </motion.section>
+        </>
+        )}
+
+        {tab === 'rewards' && (
+          <div className="[&>section:first-child]:mt-0">
+            <LoyaltyCard />
+            <ReferralCard />
+          </div>
+        )}
+
+        {tab === 'designs' && (
+        <>
+        <div className="[&>section]:mt-0">
+          <MyDesignsCard />
+        </div>
+
+        {/* Design requests */}
+        <motion.section
+          id="design-requests"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+          className="scroll-mt-28 rounded-[2rem] bg-white p-6 shadow-[0_30px_80px_-55px_rgba(33,21,39,0.5)] ring-1 ring-[#211527]/10 sm:p-9"
+        >
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-[#211527]">
+              <Brush className="h-5 w-5 text-[#211527]/50" aria-hidden /> Design requests
+            </h2>
+            <Link to="/design-studio" className="text-sm font-semibold text-[#211527] underline underline-offset-4">
+              Open Design Studio
+            </Link>
+          </div>
+          {requests === null ? (
+            <p className="mt-5 text-sm text-[#6b5a73]">Loading…</p>
+          ) : requests.length === 0 ? (
+            <p className="mt-5 text-sm text-[#6b5a73]">
+              Quotes you request from the Design Studio will appear here, so you can follow them from "received" to "ready".
+            </p>
+          ) : (
+            <ul className="mt-3 divide-y divide-[#211527]/10">
+              {requests.map((r) => {
+                const { title, detail } = describeRequest(r.summary);
+                const st = REQUEST_STATUS[r.status] ?? { label: r.status, tone: 'bg-[#f3eff5] text-[#513a5c]' };
+                return (
+                  <li key={r.id} className="flex flex-col gap-2 py-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="min-w-0">
+                      <p className="truncate text-[15px] font-medium text-[#211527]">{title}</p>
+                      <p className="mt-0.5 text-sm text-[#6b5a73]">
+                        {r.reference} · {new Date(r.createdAt).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' })}
+                        {detail ? ` · ${detail}` : ''}
+                      </p>
+                    </div>
+                    <span className={`inline-flex w-fit shrink-0 rounded-full px-3 py-1 text-xs font-semibold ${st.tone}`}>{st.label}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </motion.section>
+        </>
+        )}
+
+        {tab === 'security' && (
+        <motion.section
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.45, delay: 0.18, ease: [0.22, 1, 0.36, 1] }}
+          className="rounded-[2rem] bg-white p-6 shadow-[0_30px_80px_-55px_rgba(33,21,39,0.5)] ring-1 ring-[#211527]/10 sm:p-9"
+        >
+          <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight text-[#211527]">
+            <ShieldCheck className="h-5 w-5 text-[#211527]/50" aria-hidden /> Security
+          </h2>
+          <div className="mt-2 divide-y divide-[#211527]/10">
+            <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-4">
+                <KeyRound className="mt-0.5 h-5 w-5 text-[#211527]/40" aria-hidden />
+                <div>
+                  <p className="text-[15px] font-medium text-[#211527]">Password</p>
+                  <p className="text-sm text-[#6b5a73]">We'll email you a link to choose a new one.</p>
+                </div>
+              </div>
+              <Link to="/forgot-password" className="inline-flex items-center justify-center rounded-full border border-[#211527]/20 px-5 py-2.5 text-sm font-semibold text-[#211527] transition hover:bg-[#211527] hover:text-white">
+                Change password
+              </Link>
+            </div>
+            <div className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-start gap-4">
+                <LogOut className="mt-0.5 h-5 w-5 text-[#211527]/40" aria-hidden />
+                <div>
+                  <p className="text-[15px] font-medium text-[#211527]">Sign out</p>
+                  <p className="text-sm text-[#6b5a73]">End your session on this device.</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={async () => {
+                  await logout();
+                  navigate('/');
+                }}
+                className="inline-flex items-center justify-center rounded-full border border-[#211527]/20 px-5 py-2.5 text-sm font-semibold text-[#211527] transition hover:bg-[#211527] hover:text-white"
+              >
+                Sign out
+              </button>
+            </div>
+          </div>
+        </motion.section>
+        )}
+      </div>
+    </main>
   );
 };
 

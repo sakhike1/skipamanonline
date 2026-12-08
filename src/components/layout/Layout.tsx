@@ -8,6 +8,7 @@ import CookieConsentBanner from '../marketing/CookieConsentBanner';
 import AnalyticsRouteListener from '../marketing/AnalyticsRouteListener';
 import SupportChatWidget from '../support/SupportChatWidget';
 import SitePromoPopup from '../ui/SitePromoPopup';
+import DesignStudioPopup from '../ui/DesignStudioPopup';
 import SkipamanRadio from '../ui/SkipamanRadio';
 // Promo popup (VIP100 / flash deals) disabled — re-enable: import PromoPopup and render <PromoPopup /> below.
 
@@ -82,6 +83,7 @@ const Layout: React.FC<LayoutProps> = ({ children }) => {
       <ToastNotification position="top-right" maxNotifications={5} />
       <CookieConsentBanner />
       <SitePromoPopup />
+      <DesignStudioPopup />
       <SkipamanRadio />
       <SupportChatWidget />
     </div>

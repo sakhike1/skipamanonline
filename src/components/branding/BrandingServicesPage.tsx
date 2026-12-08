@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   GraduationCap,
@@ -16,6 +16,7 @@ import { Link } from 'react-router-dom';
 import { useToast } from '../ui/ToastProvider';
 import SelectMenu from '../ui/SelectMenu';
 import { supabase } from '../../lib/supabase';
+import { skip } from '../../lib/skipApi';
 const PRODUCT_TYPES = [
   { id: 'school-shirt', label: 'School shirt' },
   { id: 'school-jersey', label: 'School jersey' },
@@ -70,13 +71,19 @@ const BrandingServicesPage: React.FC = () => {
   // A design sent over from the Design Studio arrives as a ready-made note
   const [notes, setNotes] = useState(() => {
     try {
-      const draft = sessionStorage.getItem('skipaman_design_draft');
-      if (draft) sessionStorage.removeItem('skipaman_design_draft');
-      return draft ?? '';
+      return sessionStorage.getItem('skipaman_design_draft') ?? '';
     } catch {
       return '';
     }
   });
+  // Cleared after mounting: removing it inside the initialiser loses it if React runs that twice
+  useEffect(() => {
+    try {
+      sessionStorage.removeItem('skipaman_design_draft');
+    } catch {
+      /* storage blocked: nothing to clear */
+    }
+  }, []);
   const [lines, setLines] = useState<BrandingLine[]>(() => [emptyLine()]);
 
   const minDate = useMemo(() => new Date().toISOString().split('T')[0], []);
@@ -121,13 +128,49 @@ const BrandingServicesPage: React.FC = () => {
       )
       .join('\n');
 
-    if (!supabase) {
-      showToast('Quotes are unavailable right now. Please try again later.', 'error');
-      return;
-    }
+    const resetForm = () => {
+      setContactName('');
+      setEmail('');
+      setPhone('');
+      setOrganization('');
+      setNotes('');
+      setLines([emptyLine()]);
+    };
 
     setIsSubmitting(true);
     try {
+      // Without Supabase the request goes to the Skipaman API instead
+      if (!supabase) {
+        // The Design Studio link has its own field, so a long link never uses up the summary
+        const link = notes.match(/View my design: (\S+)/)?.[1];
+        const summary = [
+          organization.trim() ? `Organisation: ${organization.trim()}` : null,
+          `Line items:\n${bodyLines}`,
+          notes.trim() ? `Notes:\n${notes.replace(/View my design: \S+/, '').trim()}` : null,
+        ]
+          .filter(Boolean)
+          .join('\n\n');
+        if (summary.length > 4000) {
+          showToast('Your request is too long. Please shorten the notes.', 'warning');
+          return;
+        }
+        await skip.post('/design-requests', {
+          name: contactName.trim(),
+          email: email.trim(),
+          phone: phone.trim() || undefined,
+          summary,
+          designLink: link && link.length <= 3000 ? link : undefined,
+        });
+        showToast(
+          link && link.length > 3000
+            ? 'Request sent, but the design link was too long to include. Please send us your design picture.'
+            : 'Request sent! We will reply with a quote.',
+          link && link.length > 3000 ? 'warning' : 'success',
+        );
+        resetForm();
+        return;
+      }
+
       const { data, error } = await supabase.functions.invoke('send-enquiry', {
         body: {
           type: 'branding_quote',
@@ -161,12 +204,7 @@ const BrandingServicesPage: React.FC = () => {
         showToast('Request sent! Check your inbox for a confirmation.', 'success');
       }
 
-      setContactName('');
-      setEmail('');
-      setPhone('');
-      setOrganization('');
-      setNotes('');
-      setLines([emptyLine()]);
+      resetForm();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Failed to send request. Please try again.';
       showToast(msg, 'error');

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   X,
@@ -75,7 +76,8 @@ const ProductQuickView: React.FC<ProductQuickViewProps> = ({ product, isOpen, on
     }
   };
 
-  return (
+  // Rendered on <body> so the card's transform can't trap it
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
@@ -288,7 +290,8 @@ const ProductQuickView: React.FC<ProductQuickViewProps> = ({ product, isOpen, on
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 };
 

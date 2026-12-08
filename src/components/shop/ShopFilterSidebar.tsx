@@ -9,6 +9,8 @@ interface ShopFilterSidebarProps {
   categories: string[];
   selectedCategory: string | null;
   priceRange: [number, number];
+  /** Price of the most expensive product, in cents */
+  maxPrice: number;
   onCategoryChange: (category: string | null) => void;
   onPriceRangeChange: (range: [number, number]) => void;
   onClearFilters: () => void;
@@ -21,6 +23,7 @@ const ShopFilterSidebar: React.FC<ShopFilterSidebarProps> = ({
   categories,
   selectedCategory,
   priceRange,
+  maxPrice,
   onCategoryChange,
   onPriceRangeChange,
   onClearFilters,
@@ -120,7 +123,7 @@ const ShopFilterSidebar: React.FC<ShopFilterSidebarProps> = ({
               <input
                 type="range"
                 min="0"
-                max="50000"
+                max={maxPrice}
                 value={priceRange[1]}
                 onChange={(e) => handlePriceChange(Number(e.target.value))}
                 className="w-full h-1 bg-neutral-300 rounded-full appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:h-3 [&::-webkit-slider-thumb]:w-3 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-black"

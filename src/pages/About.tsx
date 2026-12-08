@@ -211,7 +211,7 @@ export default function About() {
         {/* Closing card */}
         <section className="about-cta mt-6 rounded-[2rem] px-6 py-14 text-center text-[#211527] sm:px-10 md:py-20">
           <p className="text-[11px] font-semibold uppercase tracking-[0.28em] text-[#6b4a7a]">Let&apos;s talk</p>
-          <h2 className="mx-auto mt-3 max-w-3xl text-[clamp(2.1rem,4.8vw,4rem)] font-black leading-[0.98] tracking-[-0.045em]">
+          <h2 className="mt-3 text-[clamp(2.1rem,4.8vw,4rem)] font-black leading-[0.98] tracking-[-0.045em] [text-wrap:balance] md:whitespace-nowrap">
             Ready to wear it, or to brand it?
           </h2>
           <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">

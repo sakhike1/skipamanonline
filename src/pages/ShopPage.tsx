@@ -29,7 +29,9 @@ const ShopPage: React.FC = () => {
   const navigate = useNavigate();
   const [showFilters, setShowFilters] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
-  const [priceRange, setPriceRange] = useState<[number, number]>([0, 50000]);
+  // No upper limit until the customer moves the slider
+  const [priceRange, setPriceRange] = useState<[number, number]>([0, Infinity]);
+  const priceCeiling = Math.max(0, ...products.map((product) => product.price));
   const [currentPage, setCurrentPage] = useState(1);
   const productsPerPage = 12;
 
@@ -69,8 +71,8 @@ const ShopPage: React.FC = () => {
   const currentProducts = filteredProducts.slice(indexOfFirstProduct, indexOfLastProduct);
 
   const isFilterActive = React.useMemo(
-    () => selectedCategory !== null || priceRange[0] > 0 || priceRange[1] < 50000,
-    [selectedCategory, priceRange]
+    () => selectedCategory !== null || priceRange[0] > 0 || priceRange[1] < priceCeiling,
+    [selectedCategory, priceRange, priceCeiling]
   );
 
   // When filters are active and produce no results, collapse the layout
@@ -89,7 +91,7 @@ const ShopPage: React.FC = () => {
 
   const clearFilters = () => {
     setSelectedCategory(null);
-    setPriceRange([0, 50000]);
+    setPriceRange([0, Infinity]);
     setCurrentPage(1);
     setTimeout(() => {
       const shopCollectionSection = document.getElementById('shop-collection');
@@ -169,7 +171,8 @@ const ShopPage: React.FC = () => {
                 <ShopFilterSidebar
                   categories={categories}
                   selectedCategory={selectedCategory}
-                  priceRange={priceRange}
+                  priceRange={[priceRange[0], Math.min(priceRange[1], priceCeiling)]}
+                  maxPrice={priceCeiling}
                   onCategoryChange={(category) => {
                     setSelectedCategory(category);
                     setCurrentPage(1);

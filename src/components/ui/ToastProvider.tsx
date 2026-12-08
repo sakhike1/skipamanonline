@@ -1,8 +1,10 @@
 import React, { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { CheckCircle, XCircle, AlertTriangle, Info, X } from 'lucide-react';
+import NoticeCard from './NoticeCard';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
+
+const TITLES: Record<ToastType, string> = { success: 'Done', error: 'Something went wrong', warning: 'Check this', info: 'Note' };
 
 interface Toast {
   id: string;
@@ -50,59 +52,28 @@ export const ToastProvider: React.FC<ToastProviderProps> = ({ children }) => {
     setToasts((prev) => prev.filter((toast) => toast.id !== id));
   }, []);
 
-  const getIcon = (type: ToastType) => {
-    switch (type) {
-      case 'success':
-        return <CheckCircle size={20} className="text-white" />;
-      case 'error':
-        return <XCircle size={20} className="text-white" />;
-      case 'warning':
-        return <AlertTriangle size={20} className="text-white" />;
-      case 'info':
-        return <Info size={20} className="text-white" />;
-    }
-  };
-
-  const getBgColor = (type: ToastType) => {
-    switch (type) {
-      case 'success':
-        return 'bg-green-500';
-      case 'error':
-        return 'bg-red-500';
-      case 'warning':
-        return 'bg-yellow-500';
-      case 'info':
-        return 'bg-blue-500';
-    }
-  };
-
   return (
     <ToastContext.Provider value={{ showToast, toasts }}>
       {children}
-      <div className="fixed bottom-4 right-4 z-[9999] flex flex-col gap-2 pointer-events-none">
+      <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[10000] flex flex-col gap-2.5 sm:inset-x-auto sm:bottom-5 sm:right-5 sm:w-[23rem]">
         <AnimatePresence>
           {toasts.map((toast) => (
             <motion.div
               key={toast.id}
-              initial={{ opacity: 0, y: 50, x: 100 }}
-              animate={{ opacity: 1, y: 0, x: 0 }}
-              exit={{ opacity: 0, x: 100, scale: 0.8 }}
-              transition={{ duration: 0.3, ease: 'easeOut' }}
+              layout
+              initial={{ opacity: 0, y: 24, scale: 0.96 }}
+              animate={{ opacity: 1, y: 0, scale: 1 }}
+              exit={{ opacity: 0, x: 80, scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 30 }}
               className="pointer-events-auto"
             >
-              <div
-                className={`${getBgColor(toast.type)} text-white px-6 py-4 rounded-full shadow-2xl flex items-center gap-3 min-w-[300px] max-w-md`}
-              >
-                {getIcon(toast.type)}
-                <p className="flex-1 font-medium text-sm">{toast.message}</p>
-                <button
-                  onClick={() => removeToast(toast.id)}
-                  className="hover:bg-white/20 rounded-full p-1 transition-colors"
-                  aria-label="Close notification"
-                >
-                  <X size={16} />
-                </button>
-              </div>
+              <NoticeCard
+                tone={toast.type}
+                title={TITLES[toast.type]}
+                message={toast.message}
+                duration={toast.duration}
+                onClose={() => removeToast(toast.id)}
+              />
             </motion.div>
           ))}
         </AnimatePresence>

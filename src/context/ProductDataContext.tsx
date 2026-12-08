@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useMemo, useCallback, useEffect, useState } from 'react';
 import type { Color, Product, Size } from '../types';
-import { products as fallbackProducts } from '../data/products';
 import { skip } from '../lib/skipApi';
 
 interface ProductDataContextValue {
@@ -118,7 +117,8 @@ export const ProductDataProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
   const value = useMemo<ProductDataContextValue>(() => {
     const hasRemote = !!(remoteProducts && remoteProducts.length > 0);
-    const mergedProducts = hasRemote ? remoteProducts! : fallbackProducts;
+    // Only real, buyable products: a sample item could be added to a cart but never ordered
+    const mergedProducts = remoteProducts ?? [];
     const featuredProducts = mergedProducts.filter((p) => p.featured);
 
     return {

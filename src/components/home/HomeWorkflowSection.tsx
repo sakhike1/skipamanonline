@@ -102,16 +102,34 @@ export const HomeWorkflowSection: React.FC = () => {
           })}
         </ol>
 
-        <div className="mt-6 flex flex-col items-start justify-between gap-4 rounded-[1.75rem] border border-[#211527]/10 bg-[#f3eff5] px-6 py-5 sm:flex-row sm:items-center">
-          <p className="text-sm text-[#513a5c] md:text-base">
-            Need something fully bespoke? We’ll match you to the right path.
-          </p>
+        <div className="relative mt-6 flex flex-col items-start justify-between gap-6 overflow-hidden rounded-[1.75rem] bg-[#211527] p-6 text-white sm:flex-row sm:items-center md:p-8">
+          <div
+            aria-hidden
+            className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-[#f2ceff]/25 blur-3xl"
+          />
+          <div className="relative flex items-center gap-4">
+            <span className="hidden h-12 w-12 shrink-0 place-items-center rounded-full bg-[#f2ceff] text-[#211527] sm:grid">
+              <Palette className="h-5 w-5" aria-hidden />
+            </span>
+            <div>
+              <h3 className="text-xl font-black tracking-tight md:text-2xl">
+                Need something fully bespoke?
+              </h3>
+              <p className="mt-1 text-sm text-white/75 md:text-base">
+                We’ll match you to the right path.
+              </p>
+            </div>
+          </div>
           <Link
             to="/design-brief"
-            className="inline-flex items-center gap-2 rounded-full border border-[#211527] px-5 py-2.5 text-sm font-semibold text-[#211527] transition-colors hover:bg-[#211527] hover:text-white"
+            className="group relative inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-full bg-white px-6 py-3 text-sm font-semibold text-[#211527] transition-colors hover:bg-[#f2ceff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:w-auto"
           >
             Start a design brief
-            <ArrowRight size={14} aria-hidden />
+            <ArrowRight
+              size={14}
+              className="transition-transform duration-200 group-hover:translate-x-0.5"
+              aria-hidden
+            />
           </Link>
         </div>
       </div>

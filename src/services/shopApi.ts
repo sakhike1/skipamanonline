@@ -43,9 +43,12 @@ export const mapItem = (i: BackendItem) => ({
 });
 
 // ---------- Shipping ----------
-export type ShippingQuote = { shippingCents: number; estimatedDeliveryFrom: string; estimatedDeliveryTo: string; freeShipping?: boolean };
+export type ShippingQuote = {
+  shippingCents: number; estimatedDeliveryFrom: string; estimatedDeliveryTo: string; freeShipping?: boolean;
+  freeShippingOverCents?: number; cutoffHour?: number; startsToday?: boolean; minutesToCutoff?: number | null;
+};
 export const quoteShipping = (province: string, subtotalCents: number) =>
-  skip.get<ShippingQuote>('/shipping/quote', { province, subtotalCents }, false);
+  skip.get<ShippingQuote>('/shipping/quote', { province, subtotalCents }); // signed-in customers get their level's free-delivery limit
 
 export const SA_PROVINCES = [
   'Eastern Cape', 'Free State', 'Gauteng', 'KwaZulu-Natal', 'Limpopo', 'Mpumalanga', 'North West', 'Northern Cape', 'Western Cape',
@@ -134,3 +137,45 @@ export const lookupOrder = (number: string, email: string) =>
 export const favouriteIds = () => skip.get<string[]>('/favorites/ids');
 export const addFavourite = (productId: string) => skip.put(`/favorites/${productId}`);
 export const removeFavourite = (productId: string) => skip.del(`/favorites/${productId}`);
+
+// ---------- Design requests (quotes from the Design Studio / branding pages) ----------
+export type MyDesignRequest = {
+  id: string; reference: string; summary: string; status: string; createdAt: string;
+  files?: Array<{ label: string; url: string }>;
+};
+export const myDesignRequests = () => skip.get<MyDesignRequest[]>('/design-requests');
+
+// ---------- Refer a friend ----------
+export type MyReferral = {
+  code: string; creditCents: number; friendsWhoPaid: number; friendsOnTheWay: number;
+  friendDiscountCents: number; friendMinOrderCents: number; rewardPercent: number; yourRewardCents: number; creditMaxPercent: number;
+};
+export type Leaderboard = {
+  month: string; prize: string; endsAt: string;
+  unlock: { goalCents: number; soFarCents: number; unlocked: boolean };
+  top: Array<{ rank: number; name: string; friends: number; you: boolean }>;
+  you: { rank: number | null; friends: number };
+  lastWinner: { name: string; friends: number } | null;
+};
+export const myReferral = () => skip.get<MyReferral>('/me/referral');
+export const referralLeaderboard = () => skip.get<Leaderboard>('/referral/leaderboard');
+
+// ---------- Design Studio instant price ----------
+export type QuoteEstimate = {
+  totalQty: number; unitCents: number; unitFullCents: number; percentOff: number; estimateCents: number; savingCents: number;
+  nextTier: { minQty: number; percentOff: number; addMore: number } | null;
+};
+export const estimateQuote = (garment: string, sides: string[], quantities: Record<string, number>) =>
+  skip.post<QuoteEstimate>('/design-requests/estimate', { garment, sides, quantities });
+
+export type SavedDesign = { id: string; name: string; garment: string; state: Record<string, unknown>; createdAt: string; updatedAt: string };
+export const listSavedDesigns = () => skip.get<SavedDesign[]>('/saved-designs');
+export const saveDesign = (name: string, garment: string, state: Record<string, unknown>) => skip.post<SavedDesign>('/saved-designs', { name, garment, state });
+export const deleteSavedDesign = (id: string) => skip.del<{ ok: true }>(`/saved-designs/${id}`);
+
+export type TierInfo = { tier: string; spentCents: number; freeShippingOverCents: number; next: { name: string; needCents: number; freeShippingOverCents: number } | null };
+export const myTier = () => skip.get<TierInfo>('/me/tier');
+
+export const addStockAlert = (productId: string, size?: string) => skip.post<{ id: string; already?: boolean }>('/stock-alerts', { productId, size: size ?? null });
+export const productSuggestions = (q: string) =>
+  skip.get<Array<{ id: string; slug: string; name: string; category: string; priceCents: number; imageUrls: string[] }>>(`/products/suggest?q=${encodeURIComponent(q)}`);

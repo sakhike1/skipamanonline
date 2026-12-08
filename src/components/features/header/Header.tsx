@@ -90,7 +90,7 @@ const Header: React.FC = () => {
                 <SearchBar
                   onSearch={handleSearch}
                   placeholder="Search..."
-                  className="w-44 sm:w-56 md:w-64 lg:w-72 xl:w-80"
+                  compact
                 />
               </div>
             )}
@@ -109,14 +109,14 @@ const Header: React.FC = () => {
             {/* Mobile menu: hamburger only — close lives in the drawer (avoids two X icons) */}
             {showMobileMenu ? (
               <div
-                className="h-11 w-11 shrink-0 md:hidden"
+                className="h-11 w-11 shrink-0 lg:hidden"
                 aria-hidden
               />
             ) : (
               <button
                 type="button"
                 className={`
-                  md:hidden inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20
+                  lg:hidden inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/20
                   bg-white/10 shadow-[0_1px_0_rgba(255,255,255,0.12)_inset] backdrop-blur-sm
                   transition-colors active:bg-white/15
                   ${textColor} ${hoverBgColor}

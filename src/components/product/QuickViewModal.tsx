@@ -1,4 +1,5 @@
 import React, { useState, useRef, useMemo, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X, ShoppingBag, Heart, ArrowRight, Minus, Plus, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Product } from '../../types';
@@ -94,7 +95,8 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({
     onViewFullDetails?.();
   };
 
-  return (
+  // Rendered on <body>: a transformed ancestor (the product card) would otherwise trap fixed positioning and z-index
+  return createPortal(
     <AnimatePresence>
       {isOpen && (
         <>
@@ -103,7 +105,7 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             onClick={onClose}
-            className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm"
+            className="fixed inset-0 z-[9998] bg-black/80 backdrop-blur-sm"
           />
 
           <motion.div
@@ -111,14 +113,14 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: '100%' }}
             transition={{ type: 'spring', damping: 28, stiffness: 320 }}
-            className="fixed inset-0 z-50 flex items-end justify-center p-0 sm:items-center sm:p-4 pointer-events-none"
+            className="fixed inset-0 z-[9999] flex items-end justify-center p-0 sm:items-center sm:p-4 pointer-events-none"
           >
             <div
               ref={modalPanelRef}
               role="dialog"
               aria-modal="true"
               aria-labelledby="quick-view-product-title"
-              className="pointer-events-auto flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[90vh] sm:rounded-3xl"
+              className="pointer-events-auto flex max-h-[94dvh] w-full max-w-5xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-2rem)] sm:rounded-3xl md:h-[min(calc(100dvh-2rem),760px)]"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Mobile drag handle */}
@@ -126,10 +128,10 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({
                 <span className="h-1 w-10 rounded-full bg-gray-300" />
               </div>
 
-              <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-2">
+              <div className="flex min-h-0 flex-1 flex-col overflow-hidden md:grid md:grid-cols-2 md:grid-rows-1">
                 {/* Image — first on mobile */}
-                <div className="relative shrink-0 bg-gray-100 md:aspect-auto md:min-h-0">
-                  <div className="relative mx-auto aspect-[4/5] max-h-[42vh] w-full sm:max-h-[48vh] md:aspect-square md:max-h-none">
+                <div className="relative flex shrink-0 flex-col bg-gray-100 md:min-h-0 md:shrink">
+                  <div className="relative mx-auto aspect-[4/5] max-h-[42vh] w-full sm:max-h-[48vh] md:aspect-auto md:min-h-0 md:max-h-none md:flex-1">
                     <img
                       src={product.images[currentImageIndex]}
                       alt={`${product.name}, photo ${currentImageIndex + 1} of ${imageCount}`}
@@ -274,7 +276,7 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({
                       </div>
                     </div>
 
-                    <div className="flex flex-col gap-2 pt-2 sm:flex-row sm:gap-3">
+                    <div className="sticky bottom-0 z-10 -mx-4 flex flex-col gap-2 bg-white px-4 pb-2 pt-3 sm:-mx-6 sm:flex-row sm:gap-3 sm:px-6 md:-mx-8 md:px-8">
                       <motion.button
                         type="button"
                         onClick={handleAddToCart}
@@ -329,7 +331,8 @@ const QuickViewModal: React.FC<QuickViewModalProps> = ({
           </motion.div>
         </>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 };
 

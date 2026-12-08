@@ -19,13 +19,12 @@ const VIBES: Vibe[] = [
   { id: 'amapiano', label: 'Amapiano', accent: '#ffd21f', tracks: [{ title: 'Untitled', artist: 'Skipaman', src: '/audio/Untitled.m4a' }] },
   { id: 'hiphop', label: 'Hip-hop', accent: '#8fb0ff', tracks: [
     { title: 'Snoko Noko', artist: 'LINEZ', src: '/audio/LINEZ-SNOKO%20NOKO.mp3' },
-    { title: 'Nightmares', artist: 'Chris Brown ft. Byron Messia', src: '/audio/Chris_Brown_ft_Byron_Messia_-_Nightmares.mp3' },
   ] },
   { id: 'chill', label: 'Chill', accent: '#8fe3c8', tracks: [{ title: 'Mastering', artist: 'Skipaman', src: '/audio/mastering.m4a' }] },
 ];
 
 const STORAGE_KEY = 'skipaman_radio';
-const HIDDEN_PREFIXES = ['/admin', '/checkout'];
+const HIDDEN_PREFIXES = ['/admin', '/checkout', '/design-studio'];
 
 type Saved = { vibe?: string; volume?: number };
 
@@ -137,7 +136,7 @@ const SkipamanRadio: React.FC = () => {
   if (blocked || vibes.length === 0) return null;
 
   return (
-    <div className="fixed bottom-24 right-4 z-[60] flex flex-col items-end gap-3 sm:right-8">
+    <div className="fixed bottom-24 right-4 z-[45] flex flex-col items-end gap-3 sm:right-8">
       {/* One audio element for the whole site; it only plays after the visitor taps */}
       <audio ref={audioRef} preload="none" onEnded={next} onError={() => setFailed(true)} />
 

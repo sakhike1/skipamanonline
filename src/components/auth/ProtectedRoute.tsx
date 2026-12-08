@@ -47,7 +47,9 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
 
   // If user is not authenticated, redirect to login
   if (!isAuthenticated) {
-    const loginPath = requireAdmin ? '/admin/login' : '/login';
+    const loginPath = requireAdmin
+      ? '/admin/login'
+      : `/login?next=${encodeURIComponent(location.pathname + location.search)}`;
     return (
       <Navigate 
         to={loginPath} 

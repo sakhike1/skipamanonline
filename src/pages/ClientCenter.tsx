@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../context/useAuth';
 import { useNavigate } from 'react-router-dom';
+import { listOrders, mapItem, orderRef } from '../services/shopApi';
 import { 
   Package, 
   CreditCard, 
@@ -226,140 +227,86 @@ const ClientCenter: React.FC = () => {
     }
   }, [user]);
 
-  // Load data from localStorage or use mock data
+  // Orders come from the Skipaman backend. Addresses, saved payment labels and notification
+  // preferences are kept on this device only (per signed-in user). Nothing is pre-filled.
   useEffect(() => {
-    const loadData = async () => {
-      setIsLoading(true);
-      await new Promise(resolve => setTimeout(resolve, 500));
-      
-      // Try to load addresses from localStorage
-      const savedAddresses = localStorage.getItem('userAddresses');
-      if (savedAddresses) {
-        setAddresses(JSON.parse(savedAddresses));
-      } else {
-        const defaultAddresses: Address[] = [
-          {
-            id: '1',
-            type: 'home',
-            name: 'Home Address',
-            street: '123 Main Street',
-            city: 'Cape Town',
-            postalCode: '8001',
-            country: 'South Africa',
-            phone: '+27 21 123 4567',
-            isDefault: true
-          }
-        ];
-        setAddresses(defaultAddresses);
-        localStorage.setItem('userAddresses', JSON.stringify(defaultAddresses));
+    if (!isAuthenticated || !user) return;
+    let cancelled = false;
+    const key = (name: string) => `${name}:${user.id}`;
+    const read = <T,>(name: string, fallback: T): T => {
+      try {
+        const raw = localStorage.getItem(key(name));
+        return raw ? (JSON.parse(raw) as T) : fallback;
+      } catch {
+        return fallback;
       }
-      
-      // Try to load payment methods from localStorage
-      const savedPayments = localStorage.getItem('userPaymentMethods');
-      if (savedPayments) {
-        setPaymentMethods(JSON.parse(savedPayments));
-      } else {
-        const defaultPayments: PaymentMethod[] = [
-          {
-            id: '1',
-            type: 'card',
-            name: 'Visa ending in 4242',
-            last4: '4242',
-            expiryMonth: 12,
-            expiryYear: 2025,
-            isDefault: true
-          }
-        ];
-        setPaymentMethods(defaultPayments);
-        localStorage.setItem('userPaymentMethods', JSON.stringify(defaultPayments));
-      }
-      
-      // Load notification preferences
-      const savedNotifPrefs = localStorage.getItem('notificationPrefs');
-      if (savedNotifPrefs) {
-        setNotificationPrefs(JSON.parse(savedNotifPrefs));
-      }
-      
-      // Mock orders
-      setOrders([
-        {
-          id: '1',
-          orderNumber: 'ORD-2024-001',
-          date: '2024-01-15',
-          status: 'delivered',
-          total: 29999,
-          items: [
-            { id: '1', name: 'Premium T-Shirt', quantity: 2, price: 14999, image: '/images/1.png' }
-          ],
-          shippingAddress: {
-            street: '123 Main St',
-            city: 'Cape Town',
-            postalCode: '8001',
-            country: 'South Africa'
-          },
-          paymentStatus: 'paid',
-          trackingNumber: 'TRK123456789',
-          estimatedDelivery: '2024-01-20'
-        },
-        {
-          id: '2',
-          orderNumber: 'ORD-2024-002',
-          date: '2024-01-20',
-          status: 'shipped',
-          total: 19999,
-          items: [
-            { id: '2', name: 'Hoodie Black', quantity: 1, price: 19999, image: '/images/2.png' }
-          ],
-          shippingAddress: {
-            street: '456 Oak Ave',
-            city: 'Johannesburg',
-            postalCode: '2000',
-            country: 'South Africa'
-          },
-          paymentStatus: 'paid',
-          trackingNumber: 'TRK987654321',
-          estimatedDelivery: '2024-01-25'
-        }
-      ]);
-
-      setSupportRequests([
-        {
-          id: '1',
-          type: 'return',
-          subject: 'Return request for Order ORD-2024-001',
-          status: 'in_progress',
-          date: '2024-01-18',
-          priority: 'medium',
-          description: 'Item arrived damaged, requesting return and refund.',
-          response: 'We have received your return request. A return label has been sent to your email.'
-        }
-      ]);
-
-      setIsLoading(false);
+    };
+    const statusMap: Record<string, Order['status']> = {
+      PENDING_PAYMENT: 'pending',
+      PAID: 'processing',
+      IN_PRODUCTION: 'processing',
+      PACKED: 'processing',
+      SHIPPED: 'shipped',
+      OUT_FOR_DELIVERY: 'shipped',
+      DELIVERED: 'delivered',
+      CANCELLED: 'cancelled',
     };
 
-    if (isAuthenticated) {
-      loadData();
-    }
-  }, [isAuthenticated]);
+    const loadData = async () => {
+      setIsLoading(true);
+      setAddresses(read<Address[]>('userAddresses', []));
+      setPaymentMethods(read<PaymentMethod[]>('userPaymentMethods', []));
+      setNotificationPrefs((prev) => read('notificationPrefs', prev));
+      setSupportRequests([]);
+      try {
+        const rows = await listOrders();
+        if (cancelled) return;
+        setOrders(
+          rows.map((o) => ({
+            id: o.id,
+            orderNumber: orderRef(o),
+            date: new Date(o.createdAt).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short', year: 'numeric' }),
+            status: statusMap[o.status] ?? 'processing',
+            total: o.totalCents,
+            items: o.items.map((i) => {
+              const m = mapItem(i);
+              return { id: i.id, name: m.productName, quantity: i.quantity, price: i.unitCents, image: m.productImage };
+            }),
+            shippingAddress: { street: o.shipLine1, city: o.shipCity, postalCode: o.shipPostalCode, country: 'South Africa' },
+            paymentStatus: o.status === 'PENDING_PAYMENT' ? 'pending' : o.status === 'CANCELLED' ? 'failed' : 'paid',
+            trackingNumber: o.trackingNumber ?? undefined,
+            estimatedDelivery: o.estimatedDeliveryTo ? new Date(o.estimatedDeliveryTo).toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }) : undefined,
+          })),
+        );
+      } catch {
+        if (!cancelled) setOrders([]);
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    };
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, user]);
 
   // Save addresses to localStorage whenever they change
   useEffect(() => {
     if (addresses.length > 0) {
-      localStorage.setItem('userAddresses', JSON.stringify(addresses));
+      if (user) localStorage.setItem(`userAddresses:${user.id}`, JSON.stringify(addresses));
     }
   }, [addresses]);
 
   // Save payment methods to localStorage whenever they change
   useEffect(() => {
     if (paymentMethods.length > 0) {
-      localStorage.setItem('userPaymentMethods', JSON.stringify(paymentMethods));
+      if (user) localStorage.setItem(`userPaymentMethods:${user.id}`, JSON.stringify(paymentMethods));
     }
   }, [paymentMethods]);
 
   // Save notification preferences whenever they change
   useEffect(() => {
-    localStorage.setItem('notificationPrefs', JSON.stringify(notificationPrefs));
+    if (user) localStorage.setItem(`notificationPrefs:${user.id}`, JSON.stringify(notificationPrefs));
   }, [notificationPrefs]);
 
   // Address handlers

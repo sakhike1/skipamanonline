@@ -1,0 +1,27 @@
+.lively-eye-lids {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.lively-eye-iris {
+  transform: translate(var(--look-x, 0px), var(--look-y, 0px));
+  transition: transform 0.12s ease-out;
+}
+
+/* Opens as the card is hovered, then blinks now and then */
+.group:hover .lively-eye-lids,
+.group\/open:focus-visible .lively-eye-lids {
+  animation: lively-eye-blink 3.2s ease-in-out infinite;
+}
+
+@keyframes lively-eye-blink {
+  0%, 92% { transform: scaleY(0.08); }
+  10%, 86%, 98%, 100% { transform: scaleY(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .group:hover .lively-eye-lids,
+  .group\/open:focus-visible .lively-eye-lids {
+    animation: none;
+  }
+}

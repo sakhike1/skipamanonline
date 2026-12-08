@@ -9,6 +9,7 @@ import {
   RouterProvider,
 } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import './lib/referral'; // remembers ?ref=CODE from a friend's share link
 import { CartProvider } from './context/CartContext';
 import { AuthProvider } from './context/AuthContext';
 import { NotificationProvider } from './context/NotificationContext';
@@ -42,6 +43,7 @@ import AdminLayout from './components/admin/AdminLayout';
 import AdminPortalDashboard from './pages/admin/AdminPortalDashboard';
 import AdminOrdersPage from './pages/admin/AdminOrdersPage';
 import AdminOrderDetailPage from './pages/admin/AdminOrderDetailPage';
+import AdminProductsPage from './pages/admin/AdminProductsPage';
 import SupportPage from './pages/SupportPage';
 import DesignBriefPage from './pages/DesignBriefPage';
 import AdminTicketsPage from './pages/admin/AdminTicketsPage';
@@ -51,8 +53,11 @@ import AdminSubscribersPage from './pages/admin/AdminSubscribersPage';
 import AdminReviewsPage from './pages/admin/AdminReviewsPage';
 import AdminAnnouncementsPage from './pages/admin/AdminAnnouncementsPage';
 import LoginForm from './components/auth/LoginForm';
+import ForgotPasswordPage from './pages/ForgotPasswordPage';
+import ResetPasswordPage from './pages/ResetPasswordPage';
 import RegisterForm from './components/auth/RegisterForm';
 import ProfilePage from './pages/ProfilePage';
+import BulkOrderPage from './pages/BulkOrderPage';
 import SettingsPage from './pages/SettingsPage';
 import LookbookPage from './pages/LookbookPage';
 import ReviewsPage from './pages/ReviewsPage';
@@ -152,6 +157,9 @@ const router = createBrowserRouter(
 
       {/* Auth Routes */}
       <Route path="/login" element={<LoginForm />} />
+      <Route path="/bulk" element={<BulkOrderPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
       <Route path="/register" element={<RegisterForm />} />
       <Route path="/admin/login" element={<LoginForm redirectTo="/admin" showAdminButton={false} adminPortal />} />
 
@@ -235,6 +243,7 @@ const router = createBrowserRouter(
       <Route index element={<AdminPortalDashboard />} />
       <Route path="orders" element={<AdminOrdersPage />} />
       <Route path="orders/:orderId" element={<AdminOrderDetailPage />} />
+      <Route path="products" element={<AdminProductsPage />} />
       <Route path="tickets" element={<AdminTicketsPage />} />
       <Route path="subscribers" element={<AdminSubscribersPage />} />
       <Route path="reviews" element={<AdminReviewsPage />} />

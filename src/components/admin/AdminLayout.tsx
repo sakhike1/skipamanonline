@@ -1,29 +1,27 @@
 import React from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { ExternalLink, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/useAuth';
-import {
-  LayoutDashboard,
-  Package,
-  Headphones,
-  BarChart3,
-  Mail,
-  Megaphone,
-  Users,
-  LogOut,
-  ExternalLink,
-  Shield,
-  Star,
-} from 'lucide-react';
+import { adminApi } from '../../services/adminApi';
+import { useLoad } from './ui';
 
-const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  [
-    'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors',
-    isActive ? 'bg-white/10 text-white' : 'text-zinc-400 hover:text-white hover:bg-white/5',
-  ].join(' ');
+const NAV = [
+  { to: '/admin', label: 'Overview', end: true },
+  { to: '/admin/orders', label: 'Orders' },
+  { to: '/admin/products', label: 'Products' },
+  { to: '/admin/tickets', label: 'Requests' },
+  { to: '/admin/subscribers', label: 'Newsletter' },
+];
+
+const round =
+  'grid h-11 w-11 shrink-0 place-items-center rounded-full bg-white text-[#211527] ring-1 ring-[#211527]/10 transition hover:bg-[#211527] hover:text-white';
 
 const AdminLayout: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  // Orders waiting for someone: unpaid ones to chase and paid ones to start
+  const { data: orders } = useLoad(adminApi.orders, 30000);
+  const waiting = orders?.filter((o) => o.status === 'PENDING_PAYMENT' || o.status === 'PAID').length ?? 0;
 
   const handleLogout = async () => {
     await logout();
@@ -31,98 +29,47 @@ const AdminLayout: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen bg-zinc-950 text-zinc-100">
-      <aside className="hidden md:flex w-64 shrink-0 flex-col border-r border-zinc-800 bg-zinc-900/90">
-        <div className="p-6 border-b border-zinc-800">
-          <div className="flex items-center gap-2 text-white font-bold tracking-tight">
-            <Shield className="h-6 w-6 text-violet-400" aria-hidden />
-            <span>Skipaman Admin</span>
-          </div>
-          <p className="mt-2 text-xs text-zinc-500 truncate">{user?.email}</p>
-        </div>
-
-        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          <NavLink to="/admin" end className={navLinkClass}>
-            <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden />
-            Overview
-          </NavLink>
-          <NavLink to="/admin/orders" className={navLinkClass}>
-            <Package className="h-4 w-4 shrink-0" aria-hidden />
-            Orders
-          </NavLink>
-          <NavLink to="/admin/tickets" className={navLinkClass}>
-            <Headphones className="h-4 w-4 shrink-0" aria-hidden />
-            Tickets
-          </NavLink>
-          <NavLink to="/admin/reviews" className={navLinkClass}>
-            <Star className="h-4 w-4 shrink-0" aria-hidden />
-            Reviews
-          </NavLink>
-          <NavLink to="/admin/subscribers" className={navLinkClass}>
-            <Users className="h-4 w-4 shrink-0" aria-hidden />
-            Newsletter
-          </NavLink>
-          <NavLink to="/admin/announcements" className={navLinkClass}>
-            <Megaphone className="h-4 w-4 shrink-0" aria-hidden />
-            Announcements
-          </NavLink>
-          <NavLink to="/admin/analytics" className={navLinkClass}>
-            <BarChart3 className="h-4 w-4 shrink-0" aria-hidden />
-            Analytics
-          </NavLink>
-          <NavLink to="/admin/email" className={navLinkClass}>
-            <Mail className="h-4 w-4 shrink-0" aria-hidden />
-            Email tools
-          </NavLink>
+    <div className="min-h-screen bg-[#f4f1f6] text-[#211527]">
+      <header className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-4 sm:px-6">
+        <p className="mr-auto text-2xl font-black tracking-tighter">
+          SKIPAMAN <span className="text-xs font-semibold uppercase tracking-[0.2em] text-[#6b4a7a]">Admin</span>
+        </p>
+        <nav aria-label="Admin" className="order-last flex w-full gap-2 overflow-x-auto pb-1 lg:order-none lg:w-auto lg:pb-0">
+          {NAV.map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              className={({ isActive }) =>
+                `whitespace-nowrap rounded-full px-5 py-3 text-sm font-semibold transition ${
+                  isActive ? 'bg-[#211527] text-white' : 'bg-white text-[#211527] ring-1 ring-[#211527]/10 hover:ring-[#211527]/40'
+                }`
+              }
+            >
+              {n.label}
+              {n.label === 'Orders' && waiting > 0 && (
+                <span className="ml-2 rounded-full bg-[#ff8a3d] px-2 py-0.5 text-xs font-bold text-[#211527]">
+                  {waiting}
+                  <span className="sr-only"> waiting</span>
+                </span>
+              )}
+            </NavLink>
+          ))}
         </nav>
-
-        <div className="p-4 border-t border-zinc-800 space-y-2">
-          <a
-            href="/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 text-xs text-zinc-400 hover:text-white px-3 py-2 rounded-lg hover:bg-white/5"
-          >
-            <ExternalLink className="h-4 w-4" aria-hidden />
-            View storefront
+        <div className="flex items-center gap-2 lg:ml-auto">
+          <span className="hidden max-w-[14rem] truncate text-xs text-[#6b5a73] xl:inline">{user?.email}</span>
+          <a href="/" target="_blank" rel="noopener noreferrer" className={round} aria-label="View storefront" title="View storefront">
+            <ExternalLink size={17} aria-hidden />
           </a>
-          <button
-            type="button"
-            onClick={() => void handleLogout()}
-            className="w-full flex items-center gap-2 text-left text-xs text-zinc-400 hover:text-white px-3 py-2 rounded-lg hover:bg-white/5"
-          >
-            <LogOut className="h-4 w-4" aria-hidden />
-            Sign out
+          <button type="button" onClick={() => void handleLogout()} className={round} aria-label="Sign out" title="Sign out">
+            <LogOut size={17} aria-hidden />
           </button>
         </div>
-      </aside>
+      </header>
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-14 shrink-0 border-b border-zinc-800 bg-zinc-950/80 backdrop-blur flex items-center justify-between px-4 md:px-6">
-          <p className="text-sm text-zinc-500 md:hidden font-medium">Admin</p>
-          <div className="flex items-center gap-3 ml-auto">
-            <a
-              href="/"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-xs text-violet-400 hover:text-violet-300 hidden sm:inline"
-            >
-              Storefront
-            </a>
-            <button
-              type="button"
-              onClick={() => void handleLogout()}
-              className="text-xs text-zinc-400 hover:text-white px-2 py-1 rounded border border-zinc-700 hover:border-zinc-500"
-            >
-              Sign out
-            </button>
-          </div>
-        </header>
-
-        <main className="flex-1 overflow-auto p-4 md:p-8">
-          <Outlet />
-        </main>
-      </div>
+      <main className="mx-auto max-w-7xl px-4 pb-16 pt-2 sm:px-6">
+        <Outlet />
+      </main>
     </div>
   );
 };

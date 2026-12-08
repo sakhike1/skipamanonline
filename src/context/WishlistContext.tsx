@@ -70,7 +70,7 @@ export const WishlistProvider: React.FC<WishlistProviderProps> = ({ children }) 
       serverIds
         .map((id) => getProductById(id))
         .filter((pr): pr is Product => !!pr)
-        .map((pr) => ({ id: pr.id + '_srv', product: pr, addedAt: new Date() })),
+        .map((pr, i) => ({ id: pr.id + '_srv', product: pr, addedAt: new Date(Date.now() - i * 1000) })), // the server lists newest first
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, serverIds, products]);
@@ -102,7 +102,7 @@ export const WishlistProvider: React.FC<WishlistProviderProps> = ({ children }) 
     }
 
     if (user) {
-      setServerIds((ids) => (ids && !ids.includes(product.id) ? [...ids, product.id] : ids));
+      setServerIds((ids) => (ids && !ids.includes(product.id) ? [product.id, ...ids] : ids));
       addFavourite(product.id).catch(() => setServerIds((ids) => (ids ? ids.filter((x) => x !== product.id) : ids)));
       return;
     }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/useAuth';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
+import { nextPath } from '../../utils/loginRedirect';
 import { Eye, EyeOff, Mail, User } from 'lucide-react';
 import AuthShell, { authInputClass, authButtonClass } from './AuthShell';
 import { debugAuth } from '../../utils/authDebug';
@@ -21,6 +22,7 @@ const RegisterForm: React.FC = () => {
 
   const { register, error, clearError, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const returnTo = nextPath(useLocation().search) ?? '/';
 
   // Debug auth in development
   useEffect(() => {
@@ -32,7 +34,7 @@ const RegisterForm: React.FC = () => {
   // Redirect if already authenticated
   useEffect(() => {
     if (isAuthenticated) {
-      navigate('/');
+      navigate(returnTo);
     }
   }, [isAuthenticated, navigate]);
 
@@ -56,8 +58,8 @@ const RegisterForm: React.FC = () => {
       return false;
     }
     
-    if (formData.password.length < 6) {
-      setValidationError('Password must be at least 6 characters long');
+    if (formData.password.length < 8) {
+      setValidationError('Password must be at least 8 characters long');
       return false;
     }
 
@@ -85,7 +87,7 @@ const RegisterForm: React.FC = () => {
       void confirmPassword; // Explicitly mark as intentionally unused
       await register(registerData);
       trackSignUp('email');
-      navigate('/');
+      navigate(returnTo);
     } catch (error: unknown) {
       // Error is handled by the auth context
       // Avoid noisy console errors for expected auth outcomes (e.g. "already registered").

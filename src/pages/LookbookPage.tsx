@@ -1,24 +1,21 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import AnimatedHeading from '../components/ui/AnimatedHeading';
+import StoryDialog from '../components/lookbook/StoryDialog';
+import LivelyEye, { lookAhead, lookAtPointer } from '../components/ui/LivelyEye';
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  Heart,
-  ShoppingBag,
-  Eye,
   Grid,
   List,
   ArrowRight,
   ArrowLeft,
   Star,
   Tag,
-  X,
   Building2,
   Shirt,
   Pause,
   Play,
 } from 'lucide-react';
-import { useCart } from '../context/CartContext';
 import { products } from '../data/products';
 export type LookbookFilter = 'All' | 'Retail collection' | 'Custom branding';
 
@@ -211,14 +208,12 @@ const lookbookSlides = [
 ] as const;
 
 const LookbookPage: React.FC = () => {
-  const { addToCart } = useCart();
   const navigate = useNavigate();
   const lookbookData = useMemo(() => LOOKBOOK_SEEDS.map(buildLookbookItem), []);
 
   const [selectedCategory, setSelectedCategory] = useState<LookbookFilter>('All');
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
   const [selectedLookbook, setSelectedLookbook] = useState<LookbookItem | null>(null);
-  const [isModalOpen, setIsModalOpen] = useState(false);
 
   const reduceMotion = useReducedMotion();
   const [activeSlide, setActiveSlide] = useState(0);
@@ -239,23 +234,6 @@ const LookbookPage: React.FC = () => {
     selectedCategory === 'All'
       ? lookbookData
       : lookbookData.filter((item) => item.category === selectedCategory);
-
-  const handleAddToCart = (productId: string) => {
-    const product = products.find((p) => p.id === productId);
-    if (product) {
-      addToCart(productId, product.sizes[0], product.colors[0], 1);
-    }
-  };
-
-  const openLookbookModal = (lookbook: LookbookItem) => {
-    setSelectedLookbook(lookbook);
-    setIsModalOpen(true);
-  };
-
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setSelectedLookbook(null);
-  };
 
   return (
     <div className="min-h-screen bg-neutral-50">
@@ -481,16 +459,22 @@ const LookbookPage: React.FC = () => {
                     </span>
                   </div>
 
-                  <div className="absolute inset-x-0 bottom-5 flex justify-center opacity-0 transition group-hover:opacity-100">
-                    <button
-                      type="button"
-                      onClick={() => openLookbookModal(lookbook)}
-                      className="flex h-11 w-11 items-center justify-center rounded-md border border-white/30 bg-white/90 text-neutral-900 shadow-lg transition hover:scale-105"
-                      aria-label={`Open ${lookbook.title}`}
-                    >
-                      <Eye size={18} />
-                    </button>
-                  </div>
+                  {/* The whole photo opens the story; the label shows on hover or keyboard focus */}
+                  <button
+                    type="button"
+                    onClick={() => setSelectedLookbook(lookbook)}
+                    onPointerMove={lookAtPointer}
+                    onPointerLeave={lookAhead}
+                    className="group/open absolute inset-0 flex items-end justify-start p-4 transition-colors hover:bg-black/15 focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-white"
+                    aria-label={`Open ${lookbook.title}`}
+                  >
+                    <span className="inline-flex translate-y-2 items-center gap-2 rounded-full bg-white py-1 pl-5 pr-1 text-sm font-semibold text-neutral-900 opacity-0 shadow-xl transition duration-300 group-hover:translate-y-0 group-hover:opacity-100 group-focus-visible/open:translate-y-0 group-focus-visible/open:opacity-100 motion-reduce:translate-y-0">
+                      View story
+                      <span className="grid h-10 w-[4.25rem] place-items-center rounded-full bg-neutral-900">
+                        <LivelyEye colour={index} className="h-8 w-14" />
+                      </span>
+                    </span>
+                  </button>
                 </div>
 
                 <div
@@ -521,7 +505,7 @@ const LookbookPage: React.FC = () => {
                             key={sw.id}
                             type="button"
                             onClick={() => {
-                              navigate(`/product/${sw.id}`);
+                              navigate('/shop');
                             }}
                             className="rounded-full border border-neutral-200 bg-white px-3 py-1 text-xs font-semibold text-neutral-800 transition hover:border-neutral-400 hover:bg-neutral-50"
                           >
@@ -547,7 +531,7 @@ const LookbookPage: React.FC = () => {
                   <div className="mt-6 flex flex-col gap-2 sm:flex-row">
                     <button
                       type="button"
-                      onClick={() => openLookbookModal(lookbook)}
+                      onClick={() => setSelectedLookbook(lookbook)}
                       className="inline-flex flex-1 items-center justify-center gap-2 rounded-md bg-neutral-900 px-4 py-3 text-sm font-semibold text-white transition hover:bg-neutral-800"
                     >
                       View story
@@ -576,177 +560,16 @@ const LookbookPage: React.FC = () => {
         </motion.div>
       </div>
 
-      {/* Modal */}
-      <AnimatePresence>
-        {isModalOpen && selectedLookbook && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm"
-            onClick={closeModal}
-            role="presentation"
-          >
-            <motion.div
-              initial={{ scale: 0.96, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.96, opacity: 0 }}
-              className="max-h-[90vh] w-full max-w-5xl overflow-hidden rounded-2xl bg-white shadow-2xl"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <div className="border-b border-neutral-100 bg-gradient-to-r from-neutral-900 to-neutral-800 p-6 text-white">
-                <div className="flex items-start justify-between gap-4">
-                  <div>
-                    <h2 className="text-2xl font-black md:text-3xl">{selectedLookbook.title}</h2>
-                    <p className="mt-3 max-w-2xl text-base font-semibold leading-snug text-white/95">
-                      {selectedLookbook.theme}
-                    </p>
-                    <p className="mt-3 max-w-2xl text-sm leading-relaxed text-neutral-300 md:text-base">
-                      {selectedLookbook.description}
-                    </p>
-                    <div className="mt-6 grid gap-5 border-t border-white/10 pt-6 sm:grid-cols-2">
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">Fabrics</p>
-                        <p className="mt-2 text-sm leading-relaxed text-neutral-200">{selectedLookbook.fabrics}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">Fit notes</p>
-                        <p className="mt-2 text-sm leading-relaxed text-neutral-200">{selectedLookbook.fitNotes}</p>
-                      </div>
-                    </div>
-                    {selectedLookbook.styledWith.length > 0 && (
-                      <div className="mt-6">
-                        <p className="text-[11px] font-bold uppercase tracking-widest text-neutral-500">Styled with</p>
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {selectedLookbook.styledWith.map((sw) => (
-                            <button
-                              key={sw.id}
-                              type="button"
-                              onClick={() => {
-                                closeModal();
-                                navigate(`/product/${sw.id}`);
-                              }}
-                              className="rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-semibold text-white transition hover:bg-white/20"
-                            >
-                              {sw.name}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    <div className="mt-4 flex flex-wrap gap-2">
-                      <span className="rounded-md bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
-                        {selectedLookbook.category}
-                      </span>
-                      <span className="rounded-md bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
-                        {selectedLookbook.season}
-                      </span>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    className="shrink-0 rounded-md bg-white/10 p-2 transition hover:bg-white/20"
-                    aria-label="Close"
-                  >
-                    <X size={22} />
-                  </button>
-                </div>
-              </div>
-
-              <div className="max-h-[calc(90vh-180px)] overflow-y-auto p-6">
-                <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {selectedLookbook.images.map((image, idx) => (
-                    <motion.div
-                      key={`${selectedLookbook.id}-img-${idx}`}
-                      initial={{ opacity: 0, y: 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: idx * 0.05 }}
-                      className="aspect-[4/3] overflow-hidden rounded-xl bg-neutral-100"
-                    >
-                      <img
-                        src={image}
-                        alt={`${selectedLookbook.title} ${idx + 1}`}
-                        className="h-full w-full object-cover"
-                      />
-                    </motion.div>
-                  ))}
-                </div>
-
-                <div className="border-t border-neutral-200 pt-8">
-                  <div className="mb-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <h3 className="text-xl font-bold text-neutral-900">Pieces in this story</h3>
-                    {selectedLookbook.category === 'Custom branding' && (
-                      <Link
-                        to="/virtual-stylist"
-                        className="inline-flex items-center gap-2 text-sm font-semibold text-red-700 hover:text-red-800"
-                        onClick={closeModal}
-                      >
-                        Request this type of job
-                        <ArrowRight className="h-4 w-4" />
-                      </Link>
-                    )}
-                  </div>
-                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                    {selectedLookbook.products.map((productId) => {
-                      const product = products.find((p) => p.id === productId);
-                      if (!product) return null;
-                      return (
-                        <div
-                          key={productId}
-                          className="group overflow-hidden rounded-xl border border-neutral-200 bg-neutral-50 transition hover:shadow-md"
-                        >
-                          <button
-                            type="button"
-                            className="relative block aspect-square w-full overflow-hidden text-left"
-                            onClick={() => {
-                              closeModal();
-                              navigate(`/product/${productId}`);
-                            }}
-                          >
-                            <img
-                              src={product.images[0]}
-                              alt={product.name}
-                              className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                            />
-                          </button>
-                          <div className="p-4">
-                            <h4 className="font-semibold text-neutral-900">{product.name}</h4>
-                            <p className="mt-1 text-sm font-bold text-red-600">
-                              R{(product.price / 100).toFixed(2)}
-                            </p>
-                            <div className="mt-3 flex gap-2">
-                              <button
-                                type="button"
-                                onClick={() => handleAddToCart(productId)}
-                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-md bg-neutral-900 py-2 text-xs font-semibold text-white transition hover:bg-neutral-800"
-                              >
-                                <ShoppingBag size={14} aria-hidden />
-                                Add
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  closeModal();
-                                  navigate(`/product/${productId}`);
-                                }}
-                                className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-neutral-300 bg-white py-2 text-xs font-semibold text-neutral-800 transition hover:bg-neutral-50"
-                              >
-                                <Heart size={14} aria-hidden />
-                                View
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+      {selectedLookbook && (
+        <StoryDialog
+          story={selectedLookbook}
+          pieces={selectedLookbook.products.flatMap((id) => {
+            const product = products.find((p) => p.id === id);
+            return product ? [{ id, name: product.name, image: product.images[0] }] : [];
+          })}
+          onClose={() => setSelectedLookbook(null)}
+        />
+      )}
     </div>
   );
 };
